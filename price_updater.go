@@ -19,8 +19,10 @@ import (
 
 // Local constants
 const (
+	// DefaultInterval is the default interval for price updates
 	DefaultInterval = 1 * time.Hour
-	LogFile         = "price_updater.log"
+	// LogFile is the log file for price updater
+	LogFile = "price_updater.log"
 )
 
 func main() {
@@ -197,7 +199,7 @@ func fetchHyperliquidData() (map[string]string, error) {
 	}
 
 	// Create request
-	req, err := http.NewRequest("POST", HyperliquidInfoURL, bytes.NewBuffer(requestJSON))
+	req, err := http.NewRequest("POST", HyperliquidAPIURL, bytes.NewBuffer(requestJSON))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
