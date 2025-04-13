@@ -11,28 +11,21 @@ This project provides tools to track token prices from Hyperliquid DEX and analy
 
 ## Scripts
 
-### 1. Export Hyperliquid Tokens
+### 1. Hyperliquid Importer
 
-Exports all tokens from Hyperliquid DEX to a JSON file.
-
-```bash
-go run scripts/export_hyperliquid.go [output_file]
-```
-
-- `output_file`: Optional. The output file name (default: hyperliquid_tokens.json)
-
-### 2. Hyperliquid Daemon
-
-Runs a daemon that periodically fetches token prices from Hyperliquid DEX and saves them to files.
+Imports token data from Hyperliquid DEX into the database.
 
 ```bash
-go run scripts/hyperliquid_daemon.go [interval] [output_dir]
+go run scripts/hyperliquid_importer.go [command]
 ```
 
-- `interval`: Optional. The interval between fetches (default: 1h)
-- `output_dir`: Optional. The directory to save files to (default: tmp)
+Commands:
 
-### 3. Analyze Price Changes
+- `import-tokens`: Import all tokens from Hyperliquid
+- `import-prices`: Import latest prices from Hyperliquid
+- `daemon`: Run as a daemon, periodically importing prices
+
+### 2. Analyze Price Changes
 
 Analyzes price changes between the latest data and a previous snapshot.
 
@@ -49,29 +42,25 @@ go run scripts/analyze_price_changes.go <data_directory> [interval]
 
 No special setup is required as token data is stored in the database.
 
-### Fetch Initial Data
+### Import Tokens
 
 ```bash
-go run scripts/export_hyperliquid.go tmp/hyperliquid_tokens_initial.json
+# Import all tokens from Hyperliquid
+go run scripts/hyperliquid_importer.go import-tokens
 ```
 
-### Run the Daemon
+### Import Prices
 
 ```bash
-# Fetch data every hour
-go run scripts/hyperliquid_daemon.go 1h tmp
+# Import latest prices from Hyperliquid
+go run scripts/hyperliquid_importer.go import-prices
 ```
 
-### Analyze Price Changes
-
-After collecting data for some time, you can analyze price changes:
+### Run as Daemon
 
 ```bash
-# Analyze 1-hour price changes
-go run scripts/analyze_price_changes.go tmp 1h
-
-# Analyze 1-day price changes
-go run scripts/analyze_price_changes.go tmp 1d
+# Run as daemon, periodically importing prices
+go run scripts/hyperliquid_importer.go daemon
 ```
 
 ## Setting Up as a Service
@@ -86,7 +75,7 @@ sudo nano /etc/systemd/system/hyperliquid-daemon.service
 
 Add the following content:
 
-```
+```ini
 [Unit]
 Description=Hyperliquid Token Price Tracker
 After=network.target
@@ -95,7 +84,7 @@ After=network.target
 Type=simple
 User=your_username
 WorkingDirectory=/path/to/project
-ExecStart=/usr/local/go/bin/go run scripts/hyperliquid_daemon.go 1h tmp
+ExecStart=/usr/local/go/bin/go run scripts/hyperliquid_importer.go daemon
 Restart=always
 RestartSec=10
 
@@ -121,8 +110,8 @@ crontab -e
 
 Add the following line:
 
-```
-0 * * * * cd /path/to/project && /usr/local/go/bin/go run scripts/export_hyperliquid.go tmp/hyperliquid_tokens_$(date +\%Y\%m\%d_\%H\%M\%S).json
+```cron
+0 * * * * cd /path/to/project && /usr/local/go/bin/go run scripts/hyperliquid_importer.go import-prices
 ```
 
 ## Data Format
