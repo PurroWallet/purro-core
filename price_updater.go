@@ -23,6 +23,8 @@ const (
 	DefaultInterval = 1 * time.Hour
 	// LogFile is the log file for price updater
 	LogFile = "price_updater.log"
+	// DataRetentionDays is the number of days to keep price data
+	DataRetentionDays = 7
 )
 
 func main() {
@@ -184,6 +186,13 @@ func updatePrices(db *sql.DB) {
 
 	log.Printf("Successfully updated %d token prices", count)
 	fmt.Printf("Successfully updated %d token prices\n", count)
+
+	// Clean up old price data
+	err = CleanupOldPrices(db, DataRetentionDays)
+	if err != nil {
+		log.Printf("Failed to clean up old prices: %v", err)
+		fmt.Printf("Failed to clean up old prices: %v\n", err)
+	}
 }
 
 // fetchHyperliquidData fetches data from Hyperliquid API

@@ -50,6 +50,11 @@ init-db:
 	createdb -U postgres purro_token_prices || true
 	psql -U postgres -d purro_token_prices -f scripts/init_database.sql
 
+# Apply database migrations
+migrate-db:
+	@echo "Applying database migrations..."
+	psql -U postgres -d purro_token_prices -f scripts/add_keep_for_history_column.sql
+
 # Import tokens from Hyperliquid
 import-tokens:
 	@echo "Importing tokens from Hyperliquid..."
@@ -67,6 +72,7 @@ help:
 	@echo "  make run-server   - Run both API server and price updater"
 	@echo "  make test         - Run tests"
 	@echo "  make init-db      - Initialize database"
+	@echo "  make migrate-db   - Apply database migrations"
 	@echo "  make import-tokens - Import tokens from Hyperliquid"
 	@echo ""
 	@echo "Variables:"

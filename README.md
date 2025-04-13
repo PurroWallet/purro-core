@@ -7,7 +7,8 @@ A Go backend RESTful API with mini-clean architecture for handling token price d
 - Import token prices from Hyperliquid DEX
 - Calculate price changes over different time intervals (1h, 4h, 12h, 1d, 7d)
 - RESTful API for accessing token data and price changes
-- Automatic cleanup of old price data
+- Automatic cleanup of old price data with 7-day retention policy
+- Efficient storage with daily historical data points
 
 ## Setup
 
@@ -90,6 +91,16 @@ Add the following line:
 ```
 0 * * * * cd /path/to/purro-core && /usr/local/go/bin/go run scripts/hyperliquid_importer.go import-prices
 ```
+
+## Data Retention Policy
+
+To manage database size and performance, the system automatically implements a data retention policy:
+
+- Price data is kept for 7 days by default
+- For each token, at least one price point per day is preserved for historical analysis
+- Older data is automatically cleaned up after each price update
+
+You can adjust the retention period by modifying the `DataRetentionDays` constant in `price_updater.go`.
 
 ## API Endpoints
 
