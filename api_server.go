@@ -102,9 +102,6 @@ func main() {
 		return tollbooth.LimitHandler(lmt, next)
 	})
 
-	// Apply debug middleware to log requests and responses
-	api.Use(DebugMiddleware)
-
 	// Define routes
 	// GET routes
 	api.HandleFunc("/tokens", getTokensHandler).Methods("GET")
@@ -117,12 +114,6 @@ func main() {
 	// Keep old routes for backward compatibility
 	api.HandleFunc("/tokens/{id:[0-9]+}/price-changes/{interval}", getTokenPriceChangeHandler).Methods("GET")
 	api.HandleFunc("/price-changes/{interval}", getAllPriceChangesHandler).Methods("GET")
-
-	// Debug routes
-	api.HandleFunc("/debug/status", debugAllStatusCodesHandler).Methods("GET")
-	api.HandleFunc("/debug/status/{code}", debugStatusHandler).Methods("GET")
-	api.HandleFunc("/debug/health", debugHealthHandler).Methods("GET")
-	api.HandleFunc("/debug/error/{code}", debugErrorHandler).Methods("GET")
 
 	// Start server
 	port := os.Getenv("PORT")
