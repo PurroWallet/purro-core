@@ -1,0 +1,1530 @@
+[
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "USTC",
+    "symbol": "USTC",
+    "name": "USTC",
+    "price_usd": 0.011898,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BANANA",
+    "symbol": "BANANA",
+    "name": "BANANA",
+    "price_usd": 16.6355,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ETH",
+    "symbol": "ETH",
+    "name": "ETH",
+    "price_usd": 1601.65,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "REQ",
+    "symbol": "REQ",
+    "name": "REQ",
+    "price_usd": 0.09717,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "SNX",
+    "symbol": "SNX",
+    "name": "SNX",
+    "price_usd": 0.64734,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "DOT",
+    "symbol": "DOT",
+    "name": "DOT",
+    "price_usd": 3.71935,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "FXS",
+    "symbol": "FXS",
+    "name": "FXS",
+    "price_usd": 1.77605,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "STRK",
+    "symbol": "STRK",
+    "name": "STRK",
+    "price_usd": 0.13146,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "VINE",
+    "symbol": "VINE",
+    "name": "VINE",
+    "price_usd": 0.039634,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ME",
+    "symbol": "ME",
+    "name": "ME",
+    "price_usd": 0.94651,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "PURR/USDC",
+    "symbol": "PURR/USDC",
+    "name": "PURR/USDC",
+    "price_usd": 0.10524,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "TURBO",
+    "symbol": "TURBO",
+    "name": "TURBO",
+    "price_usd": 0.002036,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BNT",
+    "symbol": "BNT",
+    "name": "BNT",
+    "price_usd": 0.38287,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BRETT",
+    "symbol": "BRETT",
+    "name": "BRETT",
+    "price_usd": 0.029252,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "LAYER",
+    "symbol": "LAYER",
+    "name": "LAYER",
+    "price_usd": 1.9663,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "OP",
+    "symbol": "OP",
+    "name": "OP",
+    "price_usd": 0.69119,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "kNEIRO",
+    "symbol": "kNEIRO",
+    "name": "kNEIRO",
+    "price_usd": 0.17964,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "NOT",
+    "symbol": "NOT",
+    "name": "NOT",
+    "price_usd": 0.001824,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "POLYX",
+    "symbol": "POLYX",
+    "name": "POLYX",
+    "price_usd": 0.13903,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ANIME",
+    "symbol": "ANIME",
+    "name": "ANIME",
+    "price_usd": 0.015181,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MKR",
+    "symbol": "MKR",
+    "name": "MKR",
+    "price_usd": 1360.5,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "PNUT",
+    "symbol": "PNUT",
+    "name": "PNUT",
+    "price_usd": 0.14151,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "UMA",
+    "symbol": "UMA",
+    "name": "UMA",
+    "price_usd": 1.0871,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "TIA",
+    "symbol": "TIA",
+    "name": "TIA",
+    "price_usd": 2.5473,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "FARTCOIN",
+    "symbol": "FARTCOIN",
+    "name": "FARTCOIN",
+    "price_usd": 0.86541,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BADGER",
+    "symbol": "BADGER",
+    "name": "BADGER",
+    "price_usd": 0.88823,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "UNI",
+    "symbol": "UNI",
+    "name": "UNI",
+    "price_usd": 5.408,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "W",
+    "symbol": "W",
+    "name": "W",
+    "price_usd": 0.0757,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ZEREBRO",
+    "symbol": "ZEREBRO",
+    "name": "ZEREBRO",
+    "price_usd": 0.022869,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ETHFI",
+    "symbol": "ETHFI",
+    "name": "ETHFI",
+    "price_usd": 0.49106,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "DYDX",
+    "symbol": "DYDX",
+    "name": "DYDX",
+    "price_usd": 0.56728,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "HMSTR",
+    "symbol": "HMSTR",
+    "name": "HMSTR",
+    "price_usd": 0.002553,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "SPX",
+    "symbol": "SPX",
+    "name": "SPX",
+    "price_usd": 0.54368,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ZK",
+    "symbol": "ZK",
+    "name": "ZK",
+    "price_usd": 0.055427,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ARK",
+    "symbol": "ARK",
+    "name": "ARK",
+    "price_usd": 0.448005,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "RUNE",
+    "symbol": "RUNE",
+    "name": "RUNE",
+    "price_usd": 1.1589,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "AIXBT",
+    "symbol": "AIXBT",
+    "name": "AIXBT",
+    "price_usd": 0.086301,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ALT",
+    "symbol": "ALT",
+    "name": "ALT",
+    "price_usd": 0.027602,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "CAKE",
+    "symbol": "CAKE",
+    "name": "CAKE",
+    "price_usd": 1.951,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ORDI",
+    "symbol": "ORDI",
+    "name": "ORDI",
+    "price_usd": 6.5199,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "SEI",
+    "symbol": "SEI",
+    "name": "SEI",
+    "price_usd": 0.180795,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "COMP",
+    "symbol": "COMP",
+    "name": "COMP",
+    "price_usd": 41.154,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MINA",
+    "symbol": "MINA",
+    "name": "MINA",
+    "price_usd": 0.217555,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "XAI",
+    "symbol": "XAI",
+    "name": "XAI",
+    "price_usd": 0.04572,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ADA",
+    "symbol": "ADA",
+    "name": "ADA",
+    "price_usd": 0.649235,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "CFX",
+    "symbol": "CFX",
+    "name": "CFX",
+    "price_usd": 0.071376,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "NFTI",
+    "symbol": "NFTI",
+    "name": "NFTI",
+    "price_usd": 6.5609,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "TNSR",
+    "symbol": "TNSR",
+    "name": "TNSR",
+    "price_usd": 0.12915,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BTC",
+    "symbol": "BTC",
+    "name": "BTC",
+    "price_usd": 84419.5,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "PANDORA",
+    "symbol": "PANDORA",
+    "name": "PANDORA",
+    "price_usd": 3026.3,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "SHIA",
+    "symbol": "SHIA",
+    "name": "SHIA",
+    "price_usd": 0.000621,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "APT",
+    "symbol": "APT",
+    "name": "APT",
+    "price_usd": 5.0167,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BABY",
+    "symbol": "BABY",
+    "name": "BABY",
+    "price_usd": 0.133625,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "PURR",
+    "symbol": "PURR",
+    "name": "PURR",
+    "price_usd": 0.105405,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "SAGA",
+    "symbol": "SAGA",
+    "name": "SAGA",
+    "price_usd": 0.22814,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "STG",
+    "symbol": "STG",
+    "name": "STG",
+    "price_usd": 0.188105,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "PEOPLE",
+    "symbol": "PEOPLE",
+    "name": "PEOPLE",
+    "price_usd": 0.012038,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "SOL",
+    "symbol": "SOL",
+    "name": "SOL",
+    "price_usd": 129.635,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "LISTA",
+    "symbol": "LISTA",
+    "name": "LISTA",
+    "price_usd": 0.12466,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "AAVE",
+    "symbol": "AAVE",
+    "name": "AAVE",
+    "price_usd": 142.98,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "FET",
+    "symbol": "FET",
+    "name": "FET",
+    "price_usd": 0.518845,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "IOTA",
+    "symbol": "IOTA",
+    "name": "IOTA",
+    "price_usd": 0.16683,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "STRAX",
+    "symbol": "STRAX",
+    "name": "STRAX",
+    "price_usd": 1.5829,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "CYBER",
+    "symbol": "CYBER",
+    "name": "CYBER",
+    "price_usd": 1.0415,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ENS",
+    "symbol": "ENS",
+    "name": "ENS",
+    "price_usd": 14.539,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "JUP",
+    "symbol": "JUP",
+    "name": "JUP",
+    "price_usd": 0.39962,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "KAS",
+    "symbol": "KAS",
+    "name": "KAS",
+    "price_usd": 0.075438,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "TON",
+    "symbol": "TON",
+    "name": "TON",
+    "price_usd": 2.8703,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "LOOM",
+    "symbol": "LOOM",
+    "name": "LOOM",
+    "price_usd": 0.071161,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "LTC",
+    "symbol": "LTC",
+    "name": "LTC",
+    "price_usd": 78.717,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ORBS",
+    "symbol": "ORBS",
+    "name": "ORBS",
+    "price_usd": 0.01939,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "OM",
+    "symbol": "OM",
+    "name": "OM",
+    "price_usd": 6.25955,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "POL",
+    "symbol": "POL",
+    "name": "POL",
+    "price_usd": 0.19005,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ILV",
+    "symbol": "ILV",
+    "name": "ILV",
+    "price_usd": 12.118,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MATIC",
+    "symbol": "MATIC",
+    "name": "MATIC",
+    "price_usd": 0.37621,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "WLD",
+    "symbol": "WLD",
+    "name": "WLD",
+    "price_usd": 0.77925,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "LINK",
+    "symbol": "LINK",
+    "name": "LINK",
+    "price_usd": 12.832,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "PIXEL",
+    "symbol": "PIXEL",
+    "name": "PIXEL",
+    "price_usd": 0.024027,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "PYTH",
+    "symbol": "PYTH",
+    "name": "PYTH",
+    "price_usd": 0.13431,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "CELO",
+    "symbol": "CELO",
+    "name": "CELO",
+    "price_usd": 0.304885,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "NEO",
+    "symbol": "NEO",
+    "name": "NEO",
+    "price_usd": 5.3793,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "kPEPE",
+    "symbol": "kPEPE",
+    "name": "kPEPE",
+    "price_usd": 0.007249,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "CATI",
+    "symbol": "CATI",
+    "name": "CATI",
+    "price_usd": 0.082821,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ETC",
+    "symbol": "ETC",
+    "name": "ETC",
+    "price_usd": 15.24,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "FIL",
+    "symbol": "FIL",
+    "name": "FIL",
+    "price_usd": 2.50365,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MANTA",
+    "symbol": "MANTA",
+    "name": "MANTA",
+    "price_usd": 0.18757,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "NIL",
+    "symbol": "NIL",
+    "name": "NIL",
+    "price_usd": 0.44,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "XRP",
+    "symbol": "XRP",
+    "name": "XRP",
+    "price_usd": 2.17855,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "kBONK",
+    "symbol": "kBONK",
+    "name": "kBONK",
+    "price_usd": 0.013378,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MOVE",
+    "symbol": "MOVE",
+    "name": "MOVE",
+    "price_usd": 0.31747,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ACE",
+    "symbol": "ACE",
+    "name": "ACE",
+    "price_usd": 0.4953,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "FTT",
+    "symbol": "FTT",
+    "name": "FTT",
+    "price_usd": 0.91552,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "KAITO",
+    "symbol": "KAITO",
+    "name": "KAITO",
+    "price_usd": 0.811965,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "S",
+    "symbol": "S",
+    "name": "S",
+    "price_usd": 0.508185,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "SUSHI",
+    "symbol": "SUSHI",
+    "name": "SUSHI",
+    "price_usd": 0.57113,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BLAST",
+    "symbol": "BLAST",
+    "name": "BLAST",
+    "price_usd": 0.002974,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "GOAT",
+    "symbol": "GOAT",
+    "name": "GOAT",
+    "price_usd": 0.055755,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "YGG",
+    "symbol": "YGG",
+    "name": "YGG",
+    "price_usd": 0.174445,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "CHILLGUY",
+    "symbol": "CHILLGUY",
+    "name": "CHILLGUY",
+    "price_usd": 0.021111,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "HPOS",
+    "symbol": "HPOS",
+    "name": "HPOS",
+    "price_usd": 0.041873,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "IMX",
+    "symbol": "IMX",
+    "name": "IMX",
+    "price_usd": 0.43065,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "INJ",
+    "symbol": "INJ",
+    "name": "INJ",
+    "price_usd": 8.24675,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "POPCAT",
+    "symbol": "POPCAT",
+    "name": "POPCAT",
+    "price_usd": 0.276855,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "VVV",
+    "symbol": "VVV",
+    "name": "VVV",
+    "price_usd": 2.1732,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "REZ",
+    "symbol": "REZ",
+    "name": "REZ",
+    "price_usd": 0.014847,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "XLM",
+    "symbol": "XLM",
+    "name": "XLM",
+    "price_usd": 0.24636,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ZRO",
+    "symbol": "ZRO",
+    "name": "ZRO",
+    "price_usd": 2.50915,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "kFLOKI",
+    "symbol": "kFLOKI",
+    "name": "kFLOKI",
+    "price_usd": 0.057655,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "AR",
+    "symbol": "AR",
+    "name": "AR",
+    "price_usd": 5.6256,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "DOGE",
+    "symbol": "DOGE",
+    "name": "DOGE",
+    "price_usd": 0.164565,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "DYM",
+    "symbol": "DYM",
+    "name": "DYM",
+    "price_usd": 0.26396,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "IP",
+    "symbol": "IP",
+    "name": "IP",
+    "price_usd": 4.1969,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "PENGU",
+    "symbol": "PENGU",
+    "name": "PENGU",
+    "price_usd": 0.005464,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "TRUMP",
+    "symbol": "TRUMP",
+    "name": "TRUMP",
+    "price_usd": 8.6634,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "kDOGS",
+    "symbol": "kDOGS",
+    "name": "kDOGS",
+    "price_usd": 0.1206,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "kSHIB",
+    "symbol": "kSHIB",
+    "name": "kSHIB",
+    "price_usd": 0.012245,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "EIGEN",
+    "symbol": "EIGEN",
+    "name": "EIGEN",
+    "price_usd": 0.8354,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "GAS",
+    "symbol": "GAS",
+    "name": "GAS",
+    "price_usd": 3.13795,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ARB",
+    "symbol": "ARB",
+    "name": "ARB",
+    "price_usd": 0.30637,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MOODENG",
+    "symbol": "MOODENG",
+    "name": "MOODENG",
+    "price_usd": 0.030967,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "SAND",
+    "symbol": "SAND",
+    "name": "SAND",
+    "price_usd": 0.263215,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "GRIFFAIN",
+    "symbol": "GRIFFAIN",
+    "name": "GRIFFAIN",
+    "price_usd": 0.031297,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BERA",
+    "symbol": "BERA",
+    "name": "BERA",
+    "price_usd": 4.05985,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BIGTIME",
+    "symbol": "BIGTIME",
+    "name": "BIGTIME",
+    "price_usd": 0.067458,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ENA",
+    "symbol": "ENA",
+    "name": "ENA",
+    "price_usd": 0.331865,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "GRASS",
+    "symbol": "GRASS",
+    "name": "GRASS",
+    "price_usd": 1.6434,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "CANTO",
+    "symbol": "CANTO",
+    "name": "CANTO",
+    "price_usd": 0.066,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MAVIA",
+    "symbol": "MAVIA",
+    "name": "MAVIA",
+    "price_usd": 0.24913,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "RLB",
+    "symbol": "RLB",
+    "name": "RLB",
+    "price_usd": 0.071,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "SUI",
+    "symbol": "SUI",
+    "name": "SUI",
+    "price_usd": 2.3338,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BSV",
+    "symbol": "BSV",
+    "name": "BSV",
+    "price_usd": 28.7925,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MEW",
+    "symbol": "MEW",
+    "name": "MEW",
+    "price_usd": 0.002414,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "NEIROETH",
+    "symbol": "NEIROETH",
+    "name": "NEIROETH",
+    "price_usd": 0.017914,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "OMNI",
+    "symbol": "OMNI",
+    "name": "OMNI",
+    "price_usd": 1.9531,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "RNDR",
+    "symbol": "RNDR",
+    "name": "RNDR",
+    "price_usd": 6.8952,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "UNIBOT",
+    "symbol": "UNIBOT",
+    "name": "UNIBOT",
+    "price_usd": 7.636,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BCH",
+    "symbol": "BCH",
+    "name": "BCH",
+    "price_usd": 346.45,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "JELLY",
+    "symbol": "JELLY",
+    "name": "JELLY",
+    "price_usd": 0.037555,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "RDNT",
+    "symbol": "RDNT",
+    "name": "RDNT",
+    "price_usd": 0.018328,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "TRX",
+    "symbol": "TRX",
+    "name": "TRX",
+    "price_usd": 0.246815,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ATOM",
+    "symbol": "ATOM",
+    "name": "ATOM",
+    "price_usd": 4.2331,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "GMX",
+    "symbol": "GMX",
+    "name": "GMX",
+    "price_usd": 14.6015,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ONDO",
+    "symbol": "ONDO",
+    "name": "ONDO",
+    "price_usd": 0.88431,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ALGO",
+    "symbol": "ALGO",
+    "name": "ALGO",
+    "price_usd": 0.18687,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "AVAX",
+    "symbol": "AVAX",
+    "name": "AVAX",
+    "price_usd": 19.8915,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "WIF",
+    "symbol": "WIF",
+    "name": "WIF",
+    "price_usd": 0.463255,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BIO",
+    "symbol": "BIO",
+    "name": "BIO",
+    "price_usd": 0.053448,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MAV",
+    "symbol": "MAV",
+    "name": "MAV",
+    "price_usd": 0.052549,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "IO",
+    "symbol": "IO",
+    "name": "IO",
+    "price_usd": 0.61684,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "OX",
+    "symbol": "OX",
+    "name": "OX",
+    "price_usd": 0.007459,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "RSR",
+    "symbol": "RSR",
+    "name": "RSR",
+    "price_usd": 0.007658,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MORPHO",
+    "symbol": "MORPHO",
+    "name": "MORPHO",
+    "price_usd": 1.01385,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MYRO",
+    "symbol": "MYRO",
+    "name": "MYRO",
+    "price_usd": 0.015813,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "OGN",
+    "symbol": "OGN",
+    "name": "OGN",
+    "price_usd": 0.05383,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "TST",
+    "symbol": "TST",
+    "name": "TST",
+    "price_usd": 0.072955,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "AI16Z",
+    "symbol": "AI16Z",
+    "name": "AI16Z",
+    "price_usd": 0.13952,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "HYPE",
+    "symbol": "HYPE",
+    "name": "HYPE",
+    "price_usd": 16.2865,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "FRIEND",
+    "symbol": "FRIEND",
+    "name": "FRIEND",
+    "price_usd": 4.72,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "FTM",
+    "symbol": "FTM",
+    "name": "FTM",
+    "price_usd": 0.71688,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "LDO",
+    "symbol": "LDO",
+    "name": "LDO",
+    "price_usd": 0.74013,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MERL",
+    "symbol": "MERL",
+    "name": "MERL",
+    "price_usd": 0.079595,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "PAXG",
+    "symbol": "PAXG",
+    "name": "PAXG",
+    "price_usd": 3241.85,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "GMT",
+    "symbol": "GMT",
+    "name": "GMT",
+    "price_usd": 0.045413,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "PROMPT",
+    "symbol": "PROMPT",
+    "name": "PROMPT",
+    "price_usd": 0.50597,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "SUPER",
+    "symbol": "SUPER",
+    "name": "SUPER",
+    "price_usd": 0.5897,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "kLUNC",
+    "symbol": "kLUNC",
+    "name": "kLUNC",
+    "price_usd": 0.059453,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BLZ",
+    "symbol": "BLZ",
+    "name": "BLZ",
+    "price_usd": 0.070043,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "STX",
+    "symbol": "STX",
+    "name": "STX",
+    "price_usd": 0.63385,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "TAO",
+    "symbol": "TAO",
+    "name": "TAO",
+    "price_usd": 251.23,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "VIRTUAL",
+    "symbol": "VIRTUAL",
+    "name": "VIRTUAL",
+    "price_usd": 0.57743,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "JTO",
+    "symbol": "JTO",
+    "name": "JTO",
+    "price_usd": 1.7547,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ZEN",
+    "symbol": "ZEN",
+    "name": "ZEN",
+    "price_usd": 8.5256,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "AI",
+    "symbol": "AI",
+    "name": "AI",
+    "price_usd": 0.12555,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "APE",
+    "symbol": "APE",
+    "name": "APE",
+    "price_usd": 0.43322,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BLUR",
+    "symbol": "BLUR",
+    "name": "BLUR",
+    "price_usd": 0.099198,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "GALA",
+    "symbol": "GALA",
+    "name": "GALA",
+    "price_usd": 0.014839,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BOME",
+    "symbol": "BOME",
+    "name": "BOME",
+    "price_usd": 0.001165,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MNT",
+    "symbol": "MNT",
+    "name": "MNT",
+    "price_usd": 0.70342,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "USUAL",
+    "symbol": "USUAL",
+    "name": "USUAL",
+    "price_usd": 0.16978,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "HBAR",
+    "symbol": "HBAR",
+    "name": "HBAR",
+    "price_usd": 0.171935,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "PENDLE",
+    "symbol": "PENDLE",
+    "name": "PENDLE",
+    "price_usd": 3.335,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "SCR",
+    "symbol": "SCR",
+    "name": "SCR",
+    "price_usd": 0.25578,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "BNB",
+    "symbol": "BNB",
+    "name": "BNB",
+    "price_usd": 587.085,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MEME",
+    "symbol": "MEME",
+    "name": "MEME",
+    "price_usd": 0.001623,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "ZETA",
+    "symbol": "ZETA",
+    "name": "ZETA",
+    "price_usd": 0.23082,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "CRV",
+    "symbol": "CRV",
+    "name": "CRV",
+    "price_usd": 0.61256,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "RENDER",
+    "symbol": "RENDER",
+    "name": "RENDER",
+    "price_usd": 3.9426,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "MELANIA",
+    "symbol": "MELANIA",
+    "name": "MELANIA",
+    "price_usd": 0.49877,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "NEAR",
+    "symbol": "NEAR",
+    "name": "NEAR",
+    "price_usd": 2.1728,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "NTRN",
+    "symbol": "NTRN",
+    "name": "NTRN",
+    "price_usd": 0.1238,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  },
+  {
+    "blockchain": "hyperliquid_dex",
+    "address": "TRB",
+    "symbol": "TRB",
+    "name": "TRB",
+    "price_usd": 23.6245,
+    "timestamp": "2025-04-13T19:24:14+07:00"
+  }
+]

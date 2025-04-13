@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -67,14 +66,14 @@ func main() {
 		// Run as daemon
 		interval := cfg.TokenPrice.ImportInterval
 		log.Printf("Running as daemon, importing prices every %v", interval)
-		
+
 		for {
 			if err := importLatestPrices(tokenService); err != nil {
 				log.Printf("Failed to import prices: %v", err)
 			} else {
 				log.Printf("Successfully imported prices at %v", time.Now().Format(time.RFC3339))
 			}
-			
+
 			time.Sleep(interval)
 		}
 	} else {
@@ -91,20 +90,20 @@ func fetchHyperliquidData() (HyperliquidResponse, error) {
 	requestBody := map[string]string{
 		"type": "allMids",
 	}
-	
+
 	requestJSON, err := json.Marshal(requestBody)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
-	
+
 	// Create request
 	req, err := http.NewRequest("POST", HyperliquidAPIURL, bytes.NewBuffer(requestJSON))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
-	
+
 	req.Header.Set("Content-Type", "application/json")
-	
+
 	// Execute request
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
@@ -112,47 +111,51 @@ func fetchHyperliquidData() (HyperliquidResponse, error) {
 		return nil, fmt.Errorf("failed to execute request: %w", err)
 	}
 	defer resp.Body.Close()
-	
+
 	// Check response status
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("API returned non-OK status: %d", resp.StatusCode)
 	}
-	
+
 	// Read response body
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response body: %w", err)
 	}
-	
+
+	// Print response for debugging
+	fmt.Println("Response from Hyperliquid API:")
+	fmt.Println(string(body))
+
 	// Parse response
 	var response HyperliquidResponse
 	if err := json.Unmarshal(body, &response); err != nil {
 		return nil, fmt.Errorf("failed to parse response: %w", err)
 	}
-	
+
 	return response, nil
 }
 
 // importAllTokens imports all tokens from Hyperliquid
 func importAllTokens(tokenService service.TokenService) error {
 	log.Println("Importing all tokens from Hyperliquid...")
-	
+
 	// Fetch data from Hyperliquid
 	data, err := fetchHyperliquidData()
 	if err != nil {
 		return err
 	}
-	
+
 	// Import tokens
 	ctx := context.Background()
 	count := 0
-	
-	for symbol, _ := range data {
+
+	for symbol := range data {
 		// Skip tokens with @ prefix (they are internal IDs)
 		if strings.HasPrefix(symbol, "@") {
 			continue
 		}
-		
+
 		// Create token
 		token := &entity.Token{
 			Blockchain: BlockchainName,
@@ -162,7 +165,7 @@ func importAllTokens(tokenService service.TokenService) error {
 			Active:     true,
 			Metadata:   entity.Metadata{},
 		}
-		
+
 		// Try to create token (ignore errors if token already exists)
 		err := tokenService.CreateToken(ctx, token)
 		if err != nil {
@@ -173,11 +176,11 @@ func importAllTokens(tokenService service.TokenService) error {
 			}
 			return err
 		}
-		
+
 		count++
 		log.Printf("Added token: %s", symbol)
 	}
-	
+
 	log.Printf("Successfully imported %d tokens", count)
 	return nil
 }
@@ -185,29 +188,29 @@ func importAllTokens(tokenService service.TokenService) error {
 // importLatestPrices imports latest prices from Hyperliquid
 func importLatestPrices(tokenService service.TokenService) error {
 	log.Println("Importing latest prices from Hyperliquid...")
-	
+
 	// Fetch data from Hyperliquid
 	data, err := fetchHyperliquidData()
 	if err != nil {
 		return err
 	}
-	
+
 	// Prepare price imports
 	var prices []*entity.TokenPriceImport
-	
+
 	for symbol, priceStr := range data {
 		// Skip tokens with @ prefix (they are internal IDs)
 		if strings.HasPrefix(symbol, "@") {
 			continue
 		}
-		
+
 		// Parse price
 		price, err := parsePrice(priceStr)
 		if err != nil {
 			log.Printf("Failed to parse price for %s: %v", symbol, err)
 			continue
 		}
-		
+
 		// Add to prices
 		prices = append(prices, &entity.TokenPriceImport{
 			Blockchain: BlockchainName,
@@ -216,14 +219,14 @@ func importLatestPrices(tokenService service.TokenService) error {
 			// Volume and market cap are not provided by Hyperliquid API
 		})
 	}
-	
+
 	// Import prices
 	ctx := context.Background()
 	err = tokenService.ImportTokenPrices(ctx, prices)
 	if err != nil {
 		return err
 	}
-	
+
 	log.Printf("Successfully imported %d prices", len(prices))
 	return nil
 }
