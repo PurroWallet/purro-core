@@ -13,11 +13,11 @@ build: build-api build-updater
 
 # Build API server
 build-api:
-	$(GO) build -o bin/api_server api_server.go
+	$(GO) build -o bin/api_server cmd/api/main.go
 
 # Build price updater
 build-updater:
-	$(GO) build -o bin/price_updater price_updater.go
+	$(GO) build -o bin/price_updater cmd/updater/main.go
 
 # Clean build artifacts
 clean:
@@ -26,19 +26,19 @@ clean:
 
 # Run API server
 run-api:
-	$(GO) run api_server.go
+	$(GO) run cmd/api/main.go
 
 # Run price updater
 run-updater:
-	$(GO) run price_updater.go $(PRICE_UPDATE_INTERVAL)
+	$(GO) run cmd/updater/main.go $(PRICE_UPDATE_INTERVAL)
 
 # Run both API server and price updater
 run-server:
 	@echo "Starting price updater and API server..."
 	@mkdir -p logs/
-	$(GO) run price_updater.go $(PRICE_UPDATE_INTERVAL) > logs/price_updater.log 2>&1 &
+	$(GO) run cmd/updater/main.go $(PRICE_UPDATE_INTERVAL) > logs/price_updater.log 2>&1 &
 	@echo "Price updater started with interval: $(PRICE_UPDATE_INTERVAL)"
-	$(GO) run api_server.go
+	$(GO) run cmd/api/main.go
 
 # Run tests
 test:

@@ -17,15 +17,13 @@ import (
 	_ "github.com/lib/pq"
 )
 
+// Local constants
 const (
-	HyperliquidAPIURL = "https://api.hyperliquid.xyz/info"
-	BlockchainName    = "hyperliquid_dex"
-	DefaultInterval   = 1 * time.Hour
-	LogFile           = "price_updater.log"
+	DefaultInterval = 1 * time.Hour
+	LogFile         = "price_updater.log"
 )
 
 func main() {
-	// Set up logging to file
 	logFile, err := os.OpenFile(LogFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
 	if err != nil {
 		log.Fatalf("Failed to open log file: %v", err)
@@ -192,20 +190,20 @@ func fetchHyperliquidData() (map[string]string, error) {
 	requestBody := map[string]string{
 		"type": "allMids",
 	}
-	
+
 	requestJSON, err := json.Marshal(requestBody)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
-	
+
 	// Create request
-	req, err := http.NewRequest("POST", HyperliquidAPIURL, bytes.NewBuffer(requestJSON))
+	req, err := http.NewRequest("POST", HyperliquidInfoURL, bytes.NewBuffer(requestJSON))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
-	
+
 	req.Header.Set("Content-Type", "application/json")
-	
+
 	// Execute request
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
@@ -213,23 +211,23 @@ func fetchHyperliquidData() (map[string]string, error) {
 		return nil, fmt.Errorf("failed to execute request: %w", err)
 	}
 	defer resp.Body.Close()
-	
+
 	// Check response status
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("API returned non-OK status: %d", resp.StatusCode)
 	}
-	
+
 	// Read response body
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response body: %w", err)
 	}
-	
+
 	// Parse response
 	var response map[string]string
 	if err := json.Unmarshal(body, &response); err != nil {
 		return nil, fmt.Errorf("failed to parse response: %w", err)
 	}
-	
+
 	return response, nil
 }
