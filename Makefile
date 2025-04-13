@@ -62,8 +62,8 @@ import-tokens:
 
 # Serve Swagger documentation
 serve-docs:
-	@echo "Starting Swagger UI server on http://localhost:8000"
-	@cd docs/swagger && ./serve.sh
+	@echo "Starting Swagger UI server on http://localhost:8081"
+	@cd docs/swagger && go run server.go
 
 # Help
 help:

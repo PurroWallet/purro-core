@@ -12,13 +12,13 @@
       overflow: -moz-scrollbars-vertical;
       overflow-y: scroll;
     }
-    
+
     *,
     *:before,
     *:after {
       box-sizing: inherit;
     }
-    
+
     body {
       margin: 0;
       background: #fafafa;
@@ -35,7 +35,7 @@
     window.onload = function() {
       // Begin Swagger UI call region
       const ui = SwaggerUIBundle({
-        url: "swagger.yaml",
+        url: window.location.origin + "/swagger.yaml",
         dom_id: '#swagger-ui',
         deepLinking: true,
         presets: [

@@ -13,7 +13,13 @@ You can view the API documentation in several ways:
 
 ### 1. Using the Swagger UI
 
-Open the `index.html` file in a web browser to view the interactive Swagger UI. This provides a user-friendly interface to explore the API, see example requests and responses, and even try out API calls.
+You can view the Swagger UI documentation by running:
+
+```bash
+make serve-docs
+```
+
+This will start a local web server on port 8081. Open your browser to [http://localhost:8081](http://localhost:8081) to view the interactive Swagger UI. This provides a user-friendly interface to explore the API, see example requests and responses, and even try out API calls.
 
 ### 2. Using the Swagger Editor
 
