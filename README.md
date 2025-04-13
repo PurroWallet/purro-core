@@ -102,6 +102,26 @@ To manage database size and performance, the system automatically implements a d
 
 You can adjust the retention period by modifying the `DataRetentionDays` constant in `price_updater.go`.
 
+## API Documentation
+
+The API is documented using Swagger/OpenAPI. You can view the interactive documentation by opening `docs/swagger/index.html` in your web browser.
+
+### Using the Swagger UI
+
+You can view the Swagger UI documentation by running:
+
+```bash
+make serve-docs
+```
+
+This will start a local web server and open the Swagger UI in your browser. From there, you can:
+
+1. Explore the available endpoints, request/response formats, and data models
+2. Try out API calls directly from the UI
+3. See example requests and responses
+
+For more details, see the [API Documentation README](docs/swagger/README.md).
+
 ## API Endpoints
 
 ### Token Endpoints

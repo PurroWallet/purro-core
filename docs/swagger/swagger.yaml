@@ -1,0 +1,405 @@
+openapi: 3.0.0
+info:
+  title: Purro Token Price API
+  description: API for retrieving token price data from Hyperliquid DEX
+  version: 1.0.0
+  contact:
+    name: Purro Wallet Team
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local development server
+tags:
+  - name: tokens
+    description: Token operations
+  - name: prices
+    description: Price operations
+
+paths:
+  /tokens:
+    get:
+      summary: Get all tokens
+      description: Returns a list of all tokens with their latest prices
+      tags:
+        - tokens
+      parameters:
+        - name: active
+          in: query
+          description: Filter by active status (default is true)
+          required: false
+          schema:
+            type: boolean
+            default: true
+        - name: sort_by
+          in: query
+          description: Field to sort by
+          required: false
+          schema:
+            type: string
+            enum: [id, blockchain, address, symbol, name, price, updated]
+            default: symbol
+        - name: sort_order
+          in: query
+          description: Sort order
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Token'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /tokens/{id}:
+    get:
+      summary: Get token by ID
+      description: Returns a single token by ID
+      tags:
+        - tokens
+      parameters:
+        - name: id
+          in: path
+          description: Token ID
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/Token'
+        '404':
+          description: Token not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /tokens/{id}/price-changes/{interval}:
+    get:
+      summary: Get token price change
+      description: Returns price change for a token over a specified time interval
+      tags:
+        - prices
+      parameters:
+        - name: id
+          in: path
+          description: Token ID
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: interval
+          in: path
+          description: Time interval
+          required: true
+          schema:
+            type: string
+            enum: [1h, 4h, 12h, 1d, 7d]
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/PriceChange'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Token not found or no price data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /price-changes/{interval}:
+    get:
+      summary: Get all token price changes
+      description: Returns price changes for all tokens over a specified time interval
+      tags:
+        - prices
+      parameters:
+        - name: interval
+          in: path
+          description: Time interval
+          required: true
+          schema:
+            type: string
+            enum: [1h, 4h, 12h, 1d, 7d]
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PriceChange'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /token-price-change:
+    post:
+      summary: Get token price change (POST)
+      description: Returns price change for a token over a specified time interval using POST
+      tags:
+        - prices
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenPriceChangeRequest'
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/PriceChange'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Token not found or no price data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /price-changes:
+    post:
+      summary: Get all token price changes (POST)
+      description: Returns price changes for all tokens with sorting and filtering options
+      tags:
+        - prices
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriceChangesRequest'
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PriceChange'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    Token:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        blockchain:
+          type: string
+          example: hyperliquid_dex
+        address:
+          type: string
+          example: BTC
+        symbol:
+          type: string
+          example: BTC
+        name:
+          type: string
+          example: Bitcoin
+        price_usd:
+          type: number
+          format: double
+          example: 65000.0
+        updated_at:
+          type: string
+          format: date-time
+          example: "2025-04-13T22:46:09Z"
+
+    PriceChange:
+      type: object
+      properties:
+        token_id:
+          type: integer
+          format: int64
+          example: 1
+        blockchain:
+          type: string
+          example: hyperliquid_dex
+        address:
+          type: string
+          example: BTC
+        symbol:
+          type: string
+          example: BTC
+        name:
+          type: string
+          example: Bitcoin
+        current_price:
+          type: number
+          format: double
+          example: 65000.0
+        previous_price:
+          type: number
+          format: double
+          example: 64000.0
+        change_percent:
+          type: number
+          format: double
+          example: 1.56
+        time_interval:
+          type: string
+          example: 1h
+
+    TokenPriceChangeRequest:
+      type: object
+      required:
+        - token_id
+        - interval
+      properties:
+        token_id:
+          type: integer
+          format: int64
+          example: 1
+        interval:
+          type: string
+          enum: [1h, 4h, 12h, 1d, 7d]
+          example: 1h
+
+    PriceChangesRequest:
+      type: object
+      required:
+        - interval
+      properties:
+        interval:
+          type: string
+          enum: [1h, 4h, 12h, 1d, 7d]
+          example: 1h
+        sort_by:
+          type: string
+          enum: [token_id, symbol, name, current_price, previous_price, change_percent]
+          example: change_percent
+        sort_order:
+          type: string
+          enum: [asc, desc]
+          example: desc
+        limit:
+          type: integer
+          example: 10
+          description: Limit the number of results
+
+    Error:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: string
+          example: "Invalid request payload"

@@ -6,7 +6,7 @@ PORT=8080
 PRICE_UPDATE_INTERVAL=1h
 
 # Build targets
-.PHONY: build clean run run-api run-updater run-server test
+.PHONY: build clean run run-api run-updater run-server test init-db migrate-db import-tokens serve-docs
 
 # Build all binaries
 build: build-api build-updater
@@ -60,6 +60,11 @@ import-tokens:
 	@echo "Importing tokens from Hyperliquid..."
 	$(GO) run scripts/import_hyperliquid.go import-tokens
 
+# Serve Swagger documentation
+serve-docs:
+	@echo "Starting Swagger UI server on http://localhost:8000"
+	@cd docs/swagger && ./serve.sh
+
 # Help
 help:
 	@echo "Purro Token Price API Makefile"
@@ -74,6 +79,7 @@ help:
 	@echo "  make init-db      - Initialize database"
 	@echo "  make migrate-db   - Apply database migrations"
 	@echo "  make import-tokens - Import tokens from Hyperliquid"
+	@echo "  make serve-docs   - Serve Swagger API documentation"
 	@echo ""
 	@echo "Variables:"
 	@echo "  PORT=$(PORT)"
