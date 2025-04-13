@@ -36,6 +36,14 @@
       // Begin Swagger UI call region
       const ui = SwaggerUIBundle({
         url: window.location.origin + "/swagger.yaml",
+        // Use the proxy for API requests
+        requestInterceptor: (req) => {
+          // If this is an API request, rewrite the URL to use our proxy
+          if (req.url.startsWith('http://localhost:8080/api/')) {
+            req.url = req.url.replace('http://localhost:8080/api/', window.location.origin + '/api/');
+          }
+          return req;
+        },
         dom_id: '#swagger-ui',
         deepLinking: true,
         presets: [
