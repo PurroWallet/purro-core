@@ -102,6 +102,9 @@ func main() {
 		return tollbooth.LimitHandler(lmt, next)
 	})
 
+	// Apply debug middleware to log requests and responses
+	api.Use(DebugMiddleware)
+
 	// Define routes
 	// GET routes
 	api.HandleFunc("/tokens", getTokensHandler).Methods("GET")
@@ -114,6 +117,12 @@ func main() {
 	// Keep old routes for backward compatibility
 	api.HandleFunc("/tokens/{id:[0-9]+}/price-changes/{interval}", getTokenPriceChangeHandler).Methods("GET")
 	api.HandleFunc("/price-changes/{interval}", getAllPriceChangesHandler).Methods("GET")
+
+	// Debug routes
+	api.HandleFunc("/debug/status", debugAllStatusCodesHandler).Methods("GET")
+	api.HandleFunc("/debug/status/{code}", debugStatusHandler).Methods("GET")
+	api.HandleFunc("/debug/health", debugHealthHandler).Methods("GET")
+	api.HandleFunc("/debug/error/{code}", debugErrorHandler).Methods("GET")
 
 	// Start server
 	port := os.Getenv("PORT")
@@ -536,8 +545,11 @@ func getTokenPriceChangeHandlerPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get previous price
+	// Calculate the target time for previous price (current time minus interval)
 	previousTime := currentTime.Add(-time.Duration(hours) * time.Hour)
+
+	// Get the closest price to the target time that is older than the target time
+	// This ensures we always have a previous price even if it's not exactly at the interval
 	var previousPrice float64
 	query = `
 		SELECT price_usd
@@ -549,12 +561,28 @@ func getTokenPriceChangeHandlerPost(w http.ResponseWriter, r *http.Request) {
 
 	err = db.QueryRow(query, req.TokenID, previousTime).Scan(&previousPrice)
 	if err != nil {
+		// If no previous price found at the exact interval, try to get any older price
 		if err == sql.ErrNoRows {
-			respondWithError(w, http.StatusNotFound, "No previous price data found for token")
+			query = `
+				SELECT price_usd
+				FROM token_prices
+				WHERE token_id = $1 AND recorded_at < $2
+				ORDER BY recorded_at DESC
+				LIMIT 1
+			`
+			err = db.QueryRow(query, req.TokenID, currentTime).Scan(&previousPrice)
+			if err != nil {
+				if err == sql.ErrNoRows {
+					respondWithError(w, http.StatusNotFound, "No previous price data found for token")
+				} else {
+					respondWithError(w, http.StatusInternalServerError, "Failed to get previous price: "+err.Error())
+				}
+				return
+			}
 		} else {
 			respondWithError(w, http.StatusInternalServerError, "Failed to get previous price: "+err.Error())
+			return
 		}
-		return
 	}
 
 	// Calculate change percent
@@ -679,8 +707,11 @@ func getAllPriceChangesHandlerPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// Get previous price
+		// Calculate the target time for previous price (current time minus interval)
 		previousTime := currentTime.Add(-time.Duration(hours) * time.Hour)
+
+		// Get the closest price to the target time that is older than the target time
+		// This ensures we always have a previous price even if it's not exactly at the interval
 		var previousPrice float64
 		query = `
 			SELECT price_usd
@@ -692,12 +723,28 @@ func getAllPriceChangesHandlerPost(w http.ResponseWriter, r *http.Request) {
 
 		err = db.QueryRow(query, token.ID, previousTime).Scan(&previousPrice)
 		if err != nil {
-			// Skip tokens with no previous price data
+			// If no previous price found at the exact interval, try to get any older price
 			if err == sql.ErrNoRows {
-				continue
+				query = `
+					SELECT price_usd
+					FROM token_prices
+					WHERE token_id = $1 AND recorded_at < $2
+					ORDER BY recorded_at DESC
+					LIMIT 1
+				`
+				err = db.QueryRow(query, token.ID, currentTime).Scan(&previousPrice)
+				if err != nil {
+					// Skip tokens with no previous price data
+					if err == sql.ErrNoRows {
+						continue
+					}
+					respondWithError(w, http.StatusInternalServerError, "Failed to get previous price: "+err.Error())
+					return
+				}
+			} else {
+				respondWithError(w, http.StatusInternalServerError, "Failed to get previous price: "+err.Error())
+				return
 			}
-			respondWithError(w, http.StatusInternalServerError, "Failed to get previous price: "+err.Error())
-			return
 		}
 
 		// Calculate change percent
