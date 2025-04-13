@@ -30,7 +30,7 @@ go run scripts/hyperliquid_daemon.go [interval] [output_dir]
 ```
 
 - `interval`: Optional. The interval between fetches (default: 1h)
-- `output_dir`: Optional. The directory to save files to (default: data)
+- `output_dir`: Optional. The directory to save files to (default: tmp)
 
 ### 3. Analyze Price Changes
 
@@ -47,23 +47,19 @@ go run scripts/analyze_price_changes.go <data_directory> [interval]
 
 ### Setup
 
-First, create a directory to store the token data:
-
-```bash
-mkdir -p data
-```
+No special setup is required as token data is stored in the database.
 
 ### Fetch Initial Data
 
 ```bash
-go run scripts/export_hyperliquid.go data/hyperliquid_tokens_latest.json
+go run scripts/export_hyperliquid.go tmp/hyperliquid_tokens_initial.json
 ```
 
 ### Run the Daemon
 
 ```bash
 # Fetch data every hour
-go run scripts/hyperliquid_daemon.go 1h data
+go run scripts/hyperliquid_daemon.go 1h tmp
 ```
 
 ### Analyze Price Changes
@@ -72,10 +68,10 @@ After collecting data for some time, you can analyze price changes:
 
 ```bash
 # Analyze 1-hour price changes
-go run scripts/analyze_price_changes.go data 1h
+go run scripts/analyze_price_changes.go tmp 1h
 
 # Analyze 1-day price changes
-go run scripts/analyze_price_changes.go data 1d
+go run scripts/analyze_price_changes.go tmp 1d
 ```
 
 ## Setting Up as a Service
@@ -99,7 +95,7 @@ After=network.target
 Type=simple
 User=your_username
 WorkingDirectory=/path/to/project
-ExecStart=/usr/local/go/bin/go run scripts/hyperliquid_daemon.go 1h data
+ExecStart=/usr/local/go/bin/go run scripts/hyperliquid_daemon.go 1h tmp
 Restart=always
 RestartSec=10
 
@@ -126,7 +122,7 @@ crontab -e
 Add the following line:
 
 ```
-0 * * * * cd /path/to/project && /usr/local/go/bin/go run scripts/export_hyperliquid.go data/hyperliquid_tokens_$(date +\%Y\%m\%d_\%H\%M\%S).json
+0 * * * * cd /path/to/project && /usr/local/go/bin/go run scripts/export_hyperliquid.go tmp/hyperliquid_tokens_$(date +\%Y\%m\%d_\%H\%M\%S).json
 ```
 
 ## Data Format
