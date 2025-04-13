@@ -5,20 +5,21 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"path/filepath"
 )
 
 func main() {
-	port := "8081"
+	port := "8082"
 	if len(os.Args) > 1 {
 		port = os.Args[1]
 	}
 
 	// Get the current directory
-	dir, err := filepath.Abs(filepath.Dir(os.Args[0]))
+	dir, err := os.Getwd()
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	fmt.Printf("Serving files from: %s\n", dir)
 
 	// Create a file server handler for the current directory
 	fs := http.FileServer(http.Dir(dir))

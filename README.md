@@ -114,7 +114,7 @@ You can view the Swagger UI documentation by running:
 make serve-docs
 ```
 
-This will start a local web server on port 8081. Open your browser to [http://localhost:8081](http://localhost:8081) to view the Swagger UI. From there, you can:
+This will start a local web server on port 8082. Open your browser to [http://localhost:8082](http://localhost:8082) to view the Swagger UI. From there, you can:
 
 1. Explore the available endpoints, request/response formats, and data models
 2. Try out API calls directly from the UI

@@ -19,7 +19,7 @@ You can view the Swagger UI documentation by running:
 make serve-docs
 ```
 
-This will start a local web server on port 8081. Open your browser to [http://localhost:8081](http://localhost:8081) to view the interactive Swagger UI. This provides a user-friendly interface to explore the API, see example requests and responses, and even try out API calls.
+This will start a local web server on port 8082. Open your browser to [http://localhost:8082](http://localhost:8082) to view the interactive Swagger UI. This provides a user-friendly interface to explore the API, see example requests and responses, and even try out API calls.
 
 ### 2. Using the Swagger Editor
 
@@ -33,10 +33,10 @@ You can also use the online Swagger Editor to view and edit the documentation:
 If you have Docker installed, you can run the Swagger UI using:
 
 ```bash
-docker run -p 8080:8080 -e SWAGGER_JSON=/swagger.yaml -v $(pwd)/swagger.yaml:/swagger.yaml swaggerapi/swagger-ui
+docker run -p 8082:8080 -e SWAGGER_JSON=/swagger.yaml -v $(pwd)/swagger.yaml:/swagger.yaml swaggerapi/swagger-ui
 ```
 
-Then open your browser to [http://localhost:8080](http://localhost:8080).
+Then open your browser to [http://localhost:8082](http://localhost:8082).
 
 ## API Endpoints
 
