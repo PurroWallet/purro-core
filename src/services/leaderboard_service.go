@@ -6,9 +6,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/purro-wallet/purro-core/constants"
-	"github.com/purro-wallet/purro-core/infrastructure/api"
+	"github.com/purro-wallet/purro-core/src/constants"
 	"github.com/purro-wallet/purro-core/src/dtos"
+	"github.com/purro-wallet/purro-core/src/infrastructure/api"
 )
 
 // LeaderboardService handles leaderboard calculations
@@ -186,25 +186,23 @@ func (s *LeaderboardService) discoverActiveTraders(ctx context.Context, timefram
 
 // calculateTraderRanking calculates points and ranking for a trader
 func (s *LeaderboardService) calculateTraderRanking(ctx context.Context, address string, timeframe string) (*dtos.TraderRanking, error) {
-	// TODO: Update DirectSwapService to use DTOs
 	// Get swap volume data for this address
-	// req := &dtos.SwapVolumeRequest{
-	//	Address:   address,
-	//	Timeframe: timeframe,
-	//	Page:      1,
-	//	Limit:     1000, // Get all transactions for point calculation
-	// }
+	req := &dtos.SwapVolumeRequest{
+		Address:   address,
+		Timeframe: timeframe,
+		Page:      1,
+		Limit:     1000, // Get all transactions for point calculation
+	}
 
-	// TODO: Update DirectSwapService to use DTOs
-	// swapVolume, err := s.directSwapService.GetSwapVolumeDirect(ctx, req)
-	// if err != nil {
-	//	return nil, fmt.Errorf("failed to get swap volume for %s: %w", address, err)
-	// }
+	swapVolume, err := s.directSwapService.GetSwapVolumeDirect(ctx, req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get swap volume for %s: %w", address, err)
+	}
 
-	// Temporary mock data for compilation
-	pointsFromVolume := 0       // int(swapVolume.Summary.TotalVolumeUSD * s.pointSystem.VolumeMultiplier)
-	pointsFromTransactions := 0 // swapVolume.Summary.TransactionCount * s.pointSystem.TransactionPoints
-	pointsFromTokens := 0       // swapVolume.Summary.UniqueTokens * s.pointSystem.UniqueTokenPoints
+	// Calculate points based on real data
+	pointsFromVolume := int(swapVolume.Summary.TotalVolumeUSD * s.pointSystem.VolumeMultiplier)
+	pointsFromTransactions := swapVolume.Summary.TransactionCount * s.pointSystem.TransactionPoints
+	pointsFromTokens := swapVolume.Summary.UniqueTokens * s.pointSystem.UniqueTokenPoints
 	totalPoints := pointsFromVolume + pointsFromTransactions + pointsFromTokens
 
 	// Format address for display (show first 6 and last 4 characters)
@@ -213,32 +211,31 @@ func (s *LeaderboardService) calculateTraderRanking(ctx context.Context, address
 	return &dtos.TraderRanking{
 		User:         displayAddress,
 		Points:       totalPoints,
-		VolumeUSD:    0, // swapVolume.Summary.TotalVolumeUSD,
-		Transactions: 0, // swapVolume.Summary.TransactionCount,
-		Tokens:       0, // swapVolume.Summary.UniqueTokens,
+		VolumeUSD:    swapVolume.Summary.TotalVolumeUSD,
+		Transactions: swapVolume.Summary.TransactionCount,
+		Tokens:       swapVolume.Summary.UniqueTokens,
 	}, nil
 }
 
 // GetTraderDetail gets detailed information for a specific trader
 func (s *LeaderboardService) GetTraderDetail(ctx context.Context, address string, timeframe string) (*dtos.TraderDetailResponse, error) {
-	// TODO: Update DirectSwapService to use DTOs
 	// Get swap volume data
-	// req := &dtos.SwapVolumeRequest{
-	//	Address:   address,
-	//	Timeframe: timeframe,
-	//	Page:      1,
-	//	Limit:     10, // Recent transactions for detail view
-	// }
+	req := &dtos.SwapVolumeRequest{
+		Address:   address,
+		Timeframe: timeframe,
+		Page:      1,
+		Limit:     10, // Recent transactions for detail view
+	}
 
-	// swapVolume, err := s.directSwapService.GetSwapVolumeDirect(ctx, req)
-	// if err != nil {
-	//	return nil, fmt.Errorf("failed to get trader detail: %w", err)
-	// }
+	swapVolume, err := s.directSwapService.GetSwapVolumeDirect(ctx, req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get trader detail: %w", err)
+	}
 
-	// Calculate points breakdown (temporary mock)
-	pointsFromVolume := 0       // int(swapVolume.Summary.TotalVolumeUSD * s.pointSystem.VolumeMultiplier)
-	pointsFromTransactions := 0 // swapVolume.Summary.TransactionCount * s.pointSystem.TransactionPoints
-	pointsFromTokens := 0       // swapVolume.Summary.UniqueTokens * s.pointSystem.UniqueTokenPoints
+	// Calculate points breakdown using real data
+	pointsFromVolume := int(swapVolume.Summary.TotalVolumeUSD * s.pointSystem.VolumeMultiplier)
+	pointsFromTransactions := swapVolume.Summary.TransactionCount * s.pointSystem.TransactionPoints
+	pointsFromTokens := swapVolume.Summary.UniqueTokens * s.pointSystem.UniqueTokenPoints
 	totalPoints := pointsFromVolume + pointsFromTransactions + pointsFromTokens
 
 	breakdown := dtos.PointBreakdown{
@@ -251,11 +248,11 @@ func (s *LeaderboardService) GetTraderDetail(ctx context.Context, address string
 	return &dtos.TraderDetailResponse{
 		User:           formatAddress(address),
 		Points:         totalPoints,
-		VolumeUSD:      0, // swapVolume.Summary.TotalVolumeUSD,
-		Transactions:   0, // swapVolume.Summary.TransactionCount,
-		Tokens:         0, // swapVolume.Summary.UniqueTokens,
+		VolumeUSD:      swapVolume.Summary.TotalVolumeUSD,
+		Transactions:   swapVolume.Summary.TransactionCount,
+		Tokens:         swapVolume.Summary.UniqueTokens,
 		PointBreakdown: breakdown,
-		// RecentActivity: swapVolume.Transactions, // TODO: Convert entity to DTO
+		RecentActivity: swapVolume.Transactions,
 	}, nil
 }
 

@@ -60,9 +60,9 @@ func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *
 
 	fmt.Printf("Retrieved %d token transfers\n", len(transfers.Result))
 
-		// Analyze transfers for swap patterns
+	// Analyze transfers for swap patterns
 	swapGroups := s.analyzeTransfersForSwaps(transfers.Result)
-	
+
 	// Convert groups to swap transactions
 	var allSwaps []dtos.SwapTransactionDTO
 	for txHash, txTransfers := range swapGroups {
@@ -107,7 +107,7 @@ func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *
 		Summary:      summary,
 		Breakdown:    breakdown,
 		Transactions: allSwaps,
-		Pagination:   dtos.SwapVolumePagination{
+		Pagination: dtos.SwapVolumePagination{
 			Page:         pagination.Page,
 			Limit:        pagination.Limit,
 			TotalRecords: totalRecords,

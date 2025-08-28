@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gorilla/mux"
-	"github.com/purro-wallet/purro-core/handler"
+	handler "github.com/purro-wallet/purro-core/src/handlers"
 )
 
 // Router handles HTTP routing
