@@ -25,7 +25,7 @@ type LeaderboardResponse struct {
 // TraderRanking represents a trader's position in leaderboard
 type TraderRanking struct {
 	Rank         int     `json:"rank"`
-	User         string  `json:"user"`
+	Address      string  `json:"address"` // Changed from User to Address
 	Points       int     `json:"points"`
 	VolumeUSD    float64 `json:"volume_usd"`
 	Transactions int     `json:"transactions"`
@@ -35,7 +35,7 @@ type TraderRanking struct {
 
 // TraderDetailResponse represents detailed trader information
 type TraderDetailResponse struct {
-	User           string               `json:"user"`
+	Address        string               `json:"address"` // Changed from User to Address
 	Rank           int                  `json:"rank"`
 	Points         int                  `json:"points"`
 	VolumeUSD      float64              `json:"volume_usd"`

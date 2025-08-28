@@ -9,8 +9,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gorilla/mux"
 	"github.com/purro-wallet/purro-core/src/config"
+	handler "github.com/purro-wallet/purro-core/src/handlers"
+	"github.com/purro-wallet/purro-core/src/infrastructure/api"
 	"github.com/purro-wallet/purro-core/src/infrastructure/database"
+	service "github.com/purro-wallet/purro-core/src/services"
 )
 
 func main() {
@@ -27,26 +31,30 @@ func main() {
 	defer database.CloseDatabase()
 
 	log.Println("✅ GORM database initialized successfully!")
-	log.Println("✅ Server will start after fixing service imports...")
+	log.Println("✅ Setting up services and handlers...")
 
-	// TODO: Fix service imports to use new src/ structure
 	// Create external APIs
-	// etherscanAPI := api.NewEtherscanAPI("Z5WQGAAF4NZVUNPVVRKJ5IJHFDYP6S1ZB3")
+	etherscanAPI := api.NewEtherscanAPI("Z5WQGAAF4NZVUNPVVRKJ5IJHFDYP6S1ZB3")
 
 	// Create services
-	// directService := services.NewDirectSwapVolumeService(etherscanAPI)
-	// leaderboardService := services.NewLeaderboardService(etherscanAPI, directService)
+	blockchainSyncService := service.NewBlockchainSyncService(etherscanAPI)
+	databaseLeaderboardService := service.NewDatabaseLeaderboardService()
 
 	// Create handlers
-	// leaderboardHandler := handlers.NewLeaderboardHandler(leaderboardService)
+	syncHandler := handler.NewSyncHandler(blockchainSyncService)
+	leaderboardHandler := handler.NewLeaderboardHandler(databaseLeaderboardService)
 
 	// Create router
-	// r := routers.NewRouter(leaderboardHandler)
+	r := mux.NewRouter()
+
+	// Register routes
+	syncHandler.RegisterRoutes(r)
+	leaderboardHandler.RegisterRoutes(r)
 
 	// Create server
 	server := &http.Server{
 		Addr:         ":8080",
-		Handler:      nil, // TODO: Add router after fixing imports
+		Handler:      r, // Use the router we just created
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
@@ -56,10 +64,16 @@ func main() {
 
 	// Start server in a goroutine
 	go func() {
-		log.Printf("Server ready on port 8080 (temporarily disabled until import fixes)")
-		// if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		// 	log.Fatalf("Failed to start server: %v", err)
-		// }
+		log.Printf("🚀 Server starting on port 8080...")
+		log.Printf("📊 Available endpoints:")
+		log.Printf("   POST /sync - Blockchain sync API")
+		log.Printf("   GET  /sync/status - Sync status")
+		log.Printf("   GET  /leaderboard - Trading leaderboard")
+		log.Printf("   GET  /leaderboard/trader/{address} - Trader details")
+
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("Failed to start server: %v", err)
+		}
 	}()
 
 	// Set up channel to listen for signals

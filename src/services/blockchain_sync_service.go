@@ -31,8 +31,6 @@ func NewBlockchainSyncService(etherscanAPI *api.EtherscanAPI) *BlockchainSyncSer
 
 // SyncBlockchainData syncs new blockchain data (called by cronjob every minute)
 func (s *BlockchainSyncService) SyncBlockchainData(ctx context.Context) error {
-	fmt.Println("🔄 Starting blockchain sync...")
-
 	// Step 1: Check if sync is already in progress
 	var syncStatus models.SyncStatus
 	result := s.db.First(&syncStatus)
@@ -51,7 +49,6 @@ func (s *BlockchainSyncService) SyncBlockchainData(ctx context.Context) error {
 
 	// Prevent concurrent syncs
 	if syncStatus.SyncInProgress {
-		fmt.Println("⏸️ Sync already in progress, skipping...")
 		return nil
 	}
 
@@ -74,8 +71,6 @@ func (s *BlockchainSyncService) SyncBlockchainData(ctx context.Context) error {
 		return fmt.Errorf("%s", errorMsg)
 	}
 
-	fmt.Printf("📊 Current block: %d, Last synced: %d\n", latestBlock, syncStatus.LastSyncedBlock)
-
 	// Step 4: Calculate sync range (limit to max 500 blocks per sync to avoid timeouts)
 	fromBlock := syncStatus.LastSyncedBlock + 1
 	toBlock := latestBlock
@@ -84,9 +79,8 @@ func (s *BlockchainSyncService) SyncBlockchainData(ctx context.Context) error {
 	}
 
 	if fromBlock > latestBlock {
-		fmt.Println("✅ Already up to date!")
 		s.db.Model(&syncStatus).Update("current_block", latestBlock)
-		return nil
+		return nil // Already up to date, no log needed
 	}
 
 	fmt.Printf("🔍 Syncing blocks %d to %d...\n", fromBlock, toBlock)
@@ -98,8 +92,6 @@ func (s *BlockchainSyncService) SyncBlockchainData(ctx context.Context) error {
 		s.db.Model(&syncStatus).Update("error_message", errorMsg)
 		return fmt.Errorf("%s", errorMsg)
 	}
-
-	fmt.Printf("📥 Found %d token transfers\n", len(transfers.Result))
 
 	// Step 6: Process transfers and detect swaps
 	swapsDetected := s.processTransfers(transfers.Result)
@@ -121,7 +113,12 @@ func (s *BlockchainSyncService) SyncBlockchainData(ctx context.Context) error {
 		"error_message":     "",
 	})
 
-	fmt.Printf("✅ Sync complete! Processed %d transfers, detected %d swaps\n", len(transfers.Result), swapsDetected)
+	// Only log when there's significant activity
+	if swapsDetected > 0 {
+		fmt.Printf("✅ Sync complete! Blocks %d-%d: %d transfers, %d swaps\n", fromBlock, toBlock, len(transfers.Result), swapsDetected)
+	} else {
+		fmt.Printf("✅ Blocks %d-%d synced: %d transfers, no swaps\n", fromBlock, toBlock, len(transfers.Result))
+	}
 	return nil
 }
 
@@ -277,8 +274,6 @@ func (s *BlockchainSyncService) estimateVolumeUSD(tokenIn, tokenOut *dtos.TokenT
 
 // updateUserTradingActivities aggregates swap data into daily user activities
 func (s *BlockchainSyncService) updateUserTradingActivities() error {
-	fmt.Println("📊 Updating user trading activities...")
-
 	// Get today's date
 	today := time.Now().Truncate(24 * time.Hour)
 
@@ -306,9 +301,10 @@ func (s *BlockchainSyncService) updateUserTradingActivities() error {
 		return fmt.Errorf("failed to query user stats: %w", err)
 	}
 
-	fmt.Printf("📈 Updating activities for %d users\n", len(userStats))
-
-	// Update or create user trading activities
+	// Update or create user trading activities (only log if there are users to update)
+	if len(userStats) > 0 {
+		fmt.Printf("📈 Updating activities for %d users\n", len(userStats))
+	}
 	for _, stat := range userStats {
 		// Calculate points
 		volumePoints := int(stat.TotalVolumeUSD * 0.1)   // 0.1 pts per $1

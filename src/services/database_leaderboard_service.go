@@ -100,7 +100,7 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 	for i, user := range userRankings {
 		rankings = append(rankings, dtos.TraderRanking{
 			Rank:         i + 1,
-			User:         formatAddress(user.Address),
+			Address:      user.Address,
 			Points:       user.TotalPoints,
 			VolumeUSD:    user.TotalVolumeUSD,
 			Transactions: user.TotalTransactions,
@@ -184,9 +184,9 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return &dtos.TraderDetailResponse{
-				User:   formatAddress(address),
-				Rank:   0,
-				Points: 0,
+				Address: address, // Show full address, changed from User
+				Rank:    0,
+				Points:  0,
 				PointBreakdown: dtos.PointBreakdown{
 					FromVolume:       0,
 					FromTransactions: 0,
@@ -250,7 +250,7 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 	}
 
 	return &dtos.TraderDetailResponse{
-		User:           formatAddress(address),
+		Address:        address, // Show full address, changed from User
 		Rank:           int(rank),
 		Points:         userDetail.TotalPoints,
 		VolumeUSD:      userDetail.TotalVolumeUSD,

@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/purro-wallet/purro-core/config"
+	"github.com/purro-wallet/purro-core/src/config"
 )
 
 // ExternalAPI handles communication with external APIs

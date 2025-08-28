@@ -205,11 +205,9 @@ func (s *LeaderboardService) calculateTraderRanking(ctx context.Context, address
 	pointsFromTokens := swapVolume.Summary.UniqueTokens * s.pointSystem.UniqueTokenPoints
 	totalPoints := pointsFromVolume + pointsFromTransactions + pointsFromTokens
 
-	// Format address for display (show first 6 and last 4 characters)
-	displayAddress := formatAddress(address)
-
+	// Format address for display (show full address)
 	return &dtos.TraderRanking{
-		User:         displayAddress,
+		Address:      address, // Show full address, changed from User
 		Points:       totalPoints,
 		VolumeUSD:    swapVolume.Summary.TotalVolumeUSD,
 		Transactions: swapVolume.Summary.TransactionCount,
@@ -246,7 +244,7 @@ func (s *LeaderboardService) GetTraderDetail(ctx context.Context, address string
 	}
 
 	return &dtos.TraderDetailResponse{
-		User:           formatAddress(address),
+		Address:        address, // Show full address, changed from User
 		Points:         totalPoints,
 		VolumeUSD:      swapVolume.Summary.TotalVolumeUSD,
 		Transactions:   swapVolume.Summary.TransactionCount,
@@ -254,12 +252,4 @@ func (s *LeaderboardService) GetTraderDetail(ctx context.Context, address string
 		PointBreakdown: breakdown,
 		RecentActivity: swapVolume.Transactions,
 	}, nil
-}
-
-// formatAddress formats address for display (0x3m4n...56p format)
-func formatAddress(address string) string {
-	if len(address) < 10 {
-		return address
-	}
-	return fmt.Sprintf("%s...%s", address[:6], address[len(address)-4:])
 }
