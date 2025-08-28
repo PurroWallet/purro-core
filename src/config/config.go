@@ -25,7 +25,7 @@ type DatabaseConfig struct {
 	Port            string
 	User            string
 	Password        string
-	DBName          string
+	Database        string // Changed from DBName to match gorm_database.go
 	SSLMode         string
 	MaxIdleConns    int
 	MaxOpenConns    int
@@ -62,7 +62,7 @@ func LoadConfig(filePath string) (*Config, error) {
 		Port:            cfg.Section("database").Key("port").String(),
 		User:            cfg.Section("database").Key("user").String(),
 		Password:        cfg.Section("database").Key("password").String(),
-		DBName:          cfg.Section("database").Key("dbname").String(),
+		Database:        cfg.Section("database").Key("database").String(), // Changed from dbname
 		SSLMode:         cfg.Section("database").Key("sslmode").String(),
 		MaxIdleConns:    cfg.Section("database").Key("max_idle_conns").MustInt(10),
 		MaxOpenConns:    cfg.Section("database").Key("max_open_conns").MustInt(100),

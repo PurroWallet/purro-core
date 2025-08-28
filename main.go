@@ -9,21 +9,19 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/purro-wallet/purro-core/src/config"
 	"github.com/purro-wallet/purro-core/src/infrastructure/database"
 )
 
 func main() {
-	// Initialize database
-	dbConfig := database.DatabaseConfig{
-		Host:     "localhost",
-		Port:     "5432",
-		User:     "postgres",
-		Password: "postgres",
-		Database: "purro_core",
-		SSLMode:  "disable",
+	// Load configuration from file
+	cfg, err := config.LoadConfig("src/config/app.ini")
+	if err != nil {
+		log.Fatalf("Failed to load config: %v", err)
 	}
 
-	if err := database.InitDatabase(dbConfig); err != nil {
+	// Initialize database with config
+	if err := database.InitDatabase(cfg.Database); err != nil {
 		log.Fatalf("Failed to initialize database: %v", err)
 	}
 	defer database.CloseDatabase()

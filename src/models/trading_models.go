@@ -8,6 +8,19 @@ import (
 // GORM Database Models for Trading System
 // ====================
 
+// SyncStatus tracks blockchain sync progress for cronjob
+type SyncStatus struct {
+	ID              uint      `gorm:"primaryKey;autoIncrement" json:"id"`
+	LastSyncedBlock int64     `gorm:"not null;default:0" json:"last_synced_block"` // Last block processed
+	CurrentBlock    int64     `gorm:"not null;default:0" json:"current_block"`     // Latest block from chain
+	SyncInProgress  bool      `gorm:"default:false" json:"sync_in_progress"`       // Prevent concurrent syncs
+	LastSyncTime    time.Time `gorm:"autoUpdateTime" json:"last_sync_time"`        // When last sync completed
+	ErrorMessage    string    `gorm:"type:text" json:"error_message,omitempty"`    // Last sync error if any
+	TransfersFound  int       `gorm:"default:0" json:"transfers_found"`            // Transfers found in last sync
+	SwapsDetected   int       `gorm:"default:0" json:"swaps_detected"`             // Swaps detected in last sync
+	CreatedAt       time.Time `gorm:"autoCreateTime" json:"created_at"`
+}
+
 // UserTradingActivity stores aggregated trading data per user per day
 type UserTradingActivity struct {
 	ID      uint      `gorm:"primaryKey;autoIncrement" json:"id"`
@@ -87,6 +100,10 @@ type PriceHistory struct {
 // Table Name Overrides
 // ====================
 
+func (SyncStatus) TableName() string {
+	return "sync_status"
+}
+
 func (UserTradingActivity) TableName() string {
 	return "user_trading_activities"
 }
@@ -106,6 +123,10 @@ func (PriceHistory) TableName() string {
 // ====================
 // Index Definitions (GORM auto-creates these based on struct tags)
 // ====================
+// sync_status:
+//   - PRIMARY KEY (id)
+//   - Only one record should exist
+//
 // user_trading_activities:
 //   - PRIMARY KEY (id)
 //   - INDEX (address)

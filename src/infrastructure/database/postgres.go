@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	_ "github.com/lib/pq"
-	"github.com/purro-wallet/purro-core/config"
+	"github.com/purro-wallet/purro-core/src/config"
 )
 
 // NewPostgresConnection creates a new PostgreSQL connection
@@ -16,25 +16,25 @@ func NewPostgresConnection(cfg *config.Config) (*sql.DB, error) {
 		cfg.Database.Port,
 		cfg.Database.User,
 		cfg.Database.Password,
-		cfg.Database.DBName,
+		cfg.Database.Database,
 		cfg.Database.SSLMode,
 	)
-	
+
 	db, err := sql.Open("postgres", connStr)
 	if err != nil {
 		return nil, err
 	}
-	
+
 	// Set connection pool parameters
 	db.SetMaxIdleConns(cfg.Database.MaxIdleConns)
 	db.SetMaxOpenConns(cfg.Database.MaxOpenConns)
 	db.SetConnMaxLifetime(cfg.Database.ConnMaxLifetime)
-	
+
 	// Test the connection
 	if err := db.Ping(); err != nil {
 		return nil, err
 	}
-	
+
 	return db, nil
 }
 
@@ -44,22 +44,22 @@ func InitializeDatabase(db *sql.DB) error {
 	if err := createTables(db); err != nil {
 		return err
 	}
-	
+
 	// Create functions
 	if err := createFunctions(db); err != nil {
 		return err
 	}
-	
+
 	// Create views
 	if err := createViews(db); err != nil {
 		return err
 	}
-	
+
 	// Insert predefined time intervals
 	if err := insertTimeIntervals(db); err != nil {
 		return err
 	}
-	
+
 	return nil
 }
 
@@ -75,7 +75,7 @@ func createTables(db *sql.DB) error {
 			updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
 			active BOOLEAN DEFAULT TRUE
 		)`,
-		
+
 		`CREATE TABLE IF NOT EXISTS tokens (
 			id SERIAL PRIMARY KEY,
 			blockchain VARCHAR(50) NOT NULL,
@@ -88,7 +88,7 @@ func createTables(db *sql.DB) error {
 			active BOOLEAN DEFAULT TRUE,
 			UNIQUE(blockchain, address)
 		)`,
-		
+
 		`CREATE TABLE IF NOT EXISTS token_prices (
 			id SERIAL PRIMARY KEY,
 			token_id INTEGER NOT NULL REFERENCES tokens(id),
@@ -98,27 +98,27 @@ func createTables(db *sql.DB) error {
 			recorded_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
 			UNIQUE(token_id, recorded_at)
 		)`,
-		
+
 		`CREATE TABLE IF NOT EXISTS time_intervals (
 			id SERIAL PRIMARY KEY,
 			code VARCHAR(10) NOT NULL UNIQUE,
 			description VARCHAR(50) NOT NULL,
 			hours INTEGER NOT NULL
 		)`,
-		
+
 		`CREATE INDEX IF NOT EXISTS idx_token_prices_token_id ON token_prices(token_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_token_prices_recorded_at ON token_prices(recorded_at)`,
 		`CREATE INDEX IF NOT EXISTS idx_tokens_blockchain_address ON tokens(blockchain, address)`,
 		`CREATE INDEX IF NOT EXISTS idx_tokens_active ON tokens(active)`,
 	}
-	
+
 	for _, query := range queries {
 		_, err := db.Exec(query)
 		if err != nil {
 			return fmt.Errorf("error executing query: %s - %w", query, err)
 		}
 	}
-	
+
 	return nil
 }
 
@@ -144,7 +144,7 @@ func createFunctions(db *sql.DB) error {
 			RETURN v_token_id;
 		END;
 		$$ LANGUAGE plpgsql;`,
-		
+
 		`CREATE OR REPLACE FUNCTION add_token_price(
 			p_blockchain VARCHAR,
 			p_address VARCHAR,
@@ -173,7 +173,7 @@ func createFunctions(db *sql.DB) error {
 			RETURN v_price_id;
 		END;
 		$$ LANGUAGE plpgsql;`,
-		
+
 		`CREATE OR REPLACE FUNCTION import_token_prices_json(p_json_data JSONB) RETURNS INTEGER AS $$
 		DECLARE
 			v_record JSONB;
@@ -205,7 +205,7 @@ func createFunctions(db *sql.DB) error {
 			RETURN v_count;
 		END;
 		$$ LANGUAGE plpgsql;`,
-		
+
 		`CREATE OR REPLACE FUNCTION get_price_change(
 			p_token_id INTEGER,
 			p_interval_code VARCHAR
@@ -287,7 +287,7 @@ func createFunctions(db *sql.DB) error {
 				p_interval_code;
 		END;
 		$$ LANGUAGE plpgsql;`,
-		
+
 		`CREATE OR REPLACE FUNCTION get_all_price_changes(
 			p_interval_code VARCHAR
 		) RETURNS TABLE (
@@ -318,7 +318,7 @@ func createFunctions(db *sql.DB) error {
 			END LOOP;
 		END;
 		$$ LANGUAGE plpgsql;`,
-		
+
 		`CREATE OR REPLACE FUNCTION cleanup_old_prices(p_days INTEGER) RETURNS INTEGER AS $$
 		DECLARE
 			v_count INTEGER;
@@ -331,14 +331,14 @@ func createFunctions(db *sql.DB) error {
 		END;
 		$$ LANGUAGE plpgsql;`,
 	}
-	
+
 	for _, query := range queries {
 		_, err := db.Exec(query)
 		if err != nil {
 			return fmt.Errorf("error executing function: %w", err)
 		}
 	}
-	
+
 	return nil
 }
 
@@ -357,7 +357,7 @@ func createViews(db *sql.DB) error {
 			t.updated_at,
 			t.active
 		FROM tokens t;`,
-		
+
 		`CREATE OR REPLACE VIEW v_latest_token_prices AS
 		SELECT DISTINCT ON (tp.token_id)
 			tp.token_id,
@@ -373,14 +373,14 @@ func createViews(db *sql.DB) error {
 		JOIN tokens t ON tp.token_id = t.id
 		ORDER BY tp.token_id, tp.recorded_at DESC;`,
 	}
-	
+
 	for _, query := range queries {
 		_, err := db.Exec(query)
 		if err != nil {
 			return fmt.Errorf("error creating view: %w", err)
 		}
 	}
-	
+
 	return nil
 }
 
@@ -392,12 +392,12 @@ func insertTimeIntervals(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	
+
 	// Skip if time intervals already exist
 	if count > 0 {
 		return nil
 	}
-	
+
 	// Insert time intervals
 	intervals := []struct {
 		Code        string
@@ -410,7 +410,7 @@ func insertTimeIntervals(db *sql.DB) error {
 		{"1d", "1 day", 24},
 		{"7d", "7 days", 168},
 	}
-	
+
 	for _, interval := range intervals {
 		_, err := db.Exec(
 			"INSERT INTO time_intervals (code, description, hours) VALUES ($1, $2, $3)",
@@ -422,6 +422,6 @@ func insertTimeIntervals(db *sql.DB) error {
 			return err
 		}
 	}
-	
+
 	return nil
 }

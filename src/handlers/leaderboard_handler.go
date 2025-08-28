@@ -12,11 +12,11 @@ import (
 
 // LeaderboardHandler handles leaderboard-related HTTP requests
 type LeaderboardHandler struct {
-	leaderboardService *service.LeaderboardService
+	leaderboardService *service.DatabaseLeaderboardService
 }
 
 // NewLeaderboardHandler creates a new LeaderboardHandler
-func NewLeaderboardHandler(leaderboardService *service.LeaderboardService) *LeaderboardHandler {
+func NewLeaderboardHandler(leaderboardService *service.DatabaseLeaderboardService) *LeaderboardHandler {
 	return &LeaderboardHandler{
 		leaderboardService: leaderboardService,
 	}
@@ -24,14 +24,12 @@ func NewLeaderboardHandler(leaderboardService *service.LeaderboardService) *Lead
 
 // RegisterRoutes registers the leaderboard routes
 func (h *LeaderboardHandler) RegisterRoutes(router *mux.Router) {
-	// Main leaderboard API
+	// Main leaderboard API (now from database)
 	router.HandleFunc("/leaderboard", h.GetLeaderboard).Methods("GET")
 
-	// Trader detail API
+	// Trader detail API (now from database) - includes swap volume info
 	router.HandleFunc("/leaderboard/trader/{address}", h.GetTraderDetail).Methods("GET")
-}
-
-// GetLeaderboard handles GET /leaderboard
+} // GetLeaderboard handles GET /leaderboard
 // Returns: Trading Aggregator Leaderboard with rankings
 func (h *LeaderboardHandler) GetLeaderboard(w http.ResponseWriter, r *http.Request) {
 	// Parse query parameters

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/purro-wallet/purro-core/src/constants"
 	"github.com/purro-wallet/purro-core/src/dtos"
 )
 
@@ -61,30 +62,34 @@ func (e *EtherscanAPI) GetLatestBlockNumber() (int64, error) {
 }
 
 // GetAllTokenTransfersInRange gets all token transfers in a block range (no specific address)
-// Note: This is a workaround since Etherscan requires an address. We'll scan major DEX addresses.
+// Note: This is a workaround since Etherscan requires an address. We'll scan all known DEX addresses.
 func (e *EtherscanAPI) GetAllTokenTransfersInRange(fromBlock, toBlock int64) (*dtos.TokenTransferResponse, error) {
-	// Since Etherscan API requires an address, we'll scan major DEX addresses to find active traders
-	dexAddresses := []string{
-		"0xcfc1ef3692f50ea249698e7161043581541ce572", // HyperEVM DEX Router 1
-		"0xbe4e9eaa8e98143429df721705bcaf55f3e435d7", // HyperEVM DEX Router 2
-		"0xf3b57fe4d5d0927c3a5e549cb6af1866687e2d62", // HyperEVM DEX Router 3
+	// Get all DEX router addresses from constants
+	allDEXRouters := constants.GetAllDEXRouters()
+	var dexAddresses []string
+	for _, router := range allDEXRouters {
+		dexAddresses = append(dexAddresses, router.Address)
 	}
 
 	var allTransfers []dtos.TokenTransferEvent
 
+	fmt.Printf("🔍 Scanning %d DEX routers for token transfers (blocks %d-%d)...\n", len(dexAddresses), fromBlock, toBlock)
+
 	// Get transfers for each DEX address to discover active traders
-	for _, dexAddress := range dexAddresses {
+	for i, dexAddress := range dexAddresses {
 		transfers, err := e.GetTokenTransferEvents(dexAddress, fromBlock, toBlock)
 		if err != nil {
-			fmt.Printf("Failed to get transfers for DEX %s: %v\n", dexAddress, err)
+			fmt.Printf("❌ Failed to get transfers for DEX %s: %v\n", dexAddress, err)
 			continue
 		}
 
 		// Add all transfers from this DEX
 		allTransfers = append(allTransfers, transfers.Result...)
+
+		fmt.Printf("✅ DEX %d/%d: %s - Found %d transfers\n", i+1, len(dexAddresses), dexAddress[:10]+"...", len(transfers.Result))
 	}
 
-	fmt.Printf("Collected %d total transfers from %d DEX addresses\n", len(allTransfers), len(dexAddresses))
+	fmt.Printf("📊 Collected %d total transfers from %d DEX routers\n", len(allTransfers), len(dexAddresses))
 
 	return &dtos.TokenTransferResponse{
 		Status:  "1",

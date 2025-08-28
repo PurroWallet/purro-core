@@ -5,6 +5,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/purro-wallet/purro-core/src/config"
 	"github.com/purro-wallet/purro-core/src/models"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -13,18 +14,8 @@ import (
 
 var DB *gorm.DB
 
-// DatabaseConfig holds database connection configuration
-type DatabaseConfig struct {
-	Host     string
-	Port     string
-	User     string
-	Password string
-	Database string
-	SSLMode  string
-}
-
 // InitDatabase initializes GORM connection and runs migrations
-func InitDatabase(config DatabaseConfig) error {
+func InitDatabase(config config.DatabaseConfig) error {
 	dsn := fmt.Sprintf(
 		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
 		config.Host, config.Port, config.User, config.Password, config.Database, config.SSLMode,
