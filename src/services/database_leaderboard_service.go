@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/purro-wallet/purro-core/src/dtos"
@@ -46,17 +47,17 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 	var startDate time.Time
 	now := time.Now()
 	if req.Timeframe == "24h" {
-		startDate = now.AddDate(0, 0, -1).Truncate(24 * time.Hour)
-	} else {
-		startDate = now.AddDate(0, 0, -7).Truncate(24 * time.Hour)
+		startDate = now.Add(-24 * time.Hour) // Exactly 24 hours ago
+	} else { // 7d
+		startDate = now.Add(-7 * 24 * time.Hour) // Exactly 7 days ago
 	}
 
-	fmt.Printf("📊 Getting leaderboard for %s (from %s)\n", req.Timeframe, startDate.Format("2006-01-02"))
+	fmt.Printf("📊 Getting leaderboard for %s (from %s to %s)\n", req.Timeframe,
+		startDate.Format("2006-01-02 15:04:05"), now.Format("2006-01-02 15:04:05"))
 
 	// Query aggregated data from database
 	type UserRankingData struct {
 		Address           string  `gorm:"column:address"`
-		TotalPoints       int     `gorm:"column:total_points"`
 		TotalVolumeUSD    float64 `gorm:"column:total_volume_usd"`
 		TotalTransactions int     `gorm:"column:total_transactions"`
 		TotalUniqueTokens int     `gorm:"column:total_unique_tokens"`
@@ -64,30 +65,26 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 
 	var userRankings []UserRankingData
 
-	// Build query with filters
-	query := s.db.Table("user_trading_activities").
+	// Build query with filters - query from swap_transactions for real-time accuracy
+	query := s.db.Table("swap_transactions").
 		Select(`
-			address,
-			SUM(points) as total_points,
-			SUM(total_volume_usd) as total_volume_usd,
-			SUM(transaction_count) as total_transactions,
-			MAX(unique_tokens) as total_unique_tokens
+			user_address as address,
+			COUNT(*) as total_transactions,
+			COALESCE(SUM(volume_usd), 0) as total_volume_usd,
+			COUNT(DISTINCT from_token) + COUNT(DISTINCT to_token) as total_unique_tokens
 		`).
-		Where("date >= ?", startDate).
-		Group("address")
+		Where("timestamp >= ?", startDate).
+		Group("user_address")
 
-	// Apply filters
+	// Apply filters (need to use HAVING because we use aggregation)
 	if req.MinVolume > 0 {
-		query = query.Having("SUM(total_volume_usd) >= ?", req.MinVolume)
+		query = query.Having("COALESCE(SUM(volume_usd), 0) >= ?", req.MinVolume)
 	}
 	if req.MinTransactions > 0 {
-		query = query.Having("SUM(transaction_count) >= ?", req.MinTransactions)
+		query = query.Having("COUNT(*) >= ?", req.MinTransactions)
 	}
 
-	// Order by points descending
-	query = query.Order("total_points DESC")
-
-	// Execute query
+	// Execute query first, then calculate points and sort
 	err := query.Find(&userRankings).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to query leaderboard: %w", err)
@@ -95,17 +92,33 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 
 	fmt.Printf("📈 Found %d traders for leaderboard\n", len(userRankings))
 
-	// Convert to DTOs and assign ranks
+	// Convert to DTOs, calculate points, and assign ranks
 	var rankings []dtos.TraderRanking
-	for i, user := range userRankings {
+	for _, user := range userRankings {
+		// Calculate points using point system
+		volumePoints := int(user.TotalVolumeUSD * s.pointSystem.VolumeMultiplier)
+		transactionPoints := user.TotalTransactions * s.pointSystem.TransactionPoints
+		tokenPoints := user.TotalUniqueTokens * s.pointSystem.UniqueTokenPoints
+		totalPoints := volumePoints + transactionPoints + tokenPoints
+
 		rankings = append(rankings, dtos.TraderRanking{
-			Rank:         i + 1,
+			Rank:         0, // Will be assigned after sorting
 			Address:      user.Address,
-			Points:       user.TotalPoints,
+			Points:       totalPoints,
 			VolumeUSD:    user.TotalVolumeUSD,
 			Transactions: user.TotalTransactions,
 			Tokens:       user.TotalUniqueTokens,
 		})
+	}
+
+	// Sort by points descending
+	sort.Slice(rankings, func(i, j int) bool {
+		return rankings[i].Points > rankings[j].Points
+	})
+
+	// Assign ranks
+	for i := range rankings {
+		rankings[i].Rank = i + 1
 	}
 
 	// Apply pagination

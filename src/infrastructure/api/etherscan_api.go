@@ -73,23 +73,16 @@ func (e *EtherscanAPI) GetAllTokenTransfersInRange(fromBlock, toBlock int64) (*d
 
 	var allTransfers []dtos.TokenTransferEvent
 
-	fmt.Printf("🔍 Scanning %d DEX routers for token transfers (blocks %d-%d)...\n", len(dexAddresses), fromBlock, toBlock)
-
 	// Get transfers for each DEX address to discover active traders
-	for i, dexAddress := range dexAddresses {
+	for _, dexAddress := range dexAddresses {
 		transfers, err := e.GetTokenTransferEvents(dexAddress, fromBlock, toBlock)
 		if err != nil {
-			fmt.Printf("❌ Failed to get transfers for DEX %s: %v\n", dexAddress, err)
 			continue
 		}
 
 		// Add all transfers from this DEX
 		allTransfers = append(allTransfers, transfers.Result...)
-
-		fmt.Printf("✅ DEX %d/%d: %s - Found %d transfers\n", i+1, len(dexAddresses), dexAddress[:10]+"...", len(transfers.Result))
 	}
-
-	fmt.Printf("📊 Collected %d total transfers from %d DEX routers\n", len(allTransfers), len(dexAddresses))
 
 	return &dtos.TokenTransferResponse{
 		Status:  "1",

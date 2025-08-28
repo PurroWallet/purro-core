@@ -113,12 +113,6 @@ func (s *BlockchainSyncService) SyncBlockchainData(ctx context.Context) error {
 		"error_message":     "",
 	})
 
-	// Only log when there's significant activity
-	if swapsDetected > 0 {
-		fmt.Printf("✅ Sync complete! Blocks %d-%d: %d transfers, %d swaps\n", fromBlock, toBlock, len(transfers.Result), swapsDetected)
-	} else {
-		fmt.Printf("✅ Blocks %d-%d synced: %d transfers, no swaps\n", fromBlock, toBlock, len(transfers.Result))
-	}
 	return nil
 }
 
