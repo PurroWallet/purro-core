@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/purro-wallet/purro-core/constants"
-	"github.com/purro-wallet/purro-core/domain/entity"
-	"github.com/purro-wallet/purro-core/infrastructure/api"
+	"github.com/purro-wallet/purro-core/src/constants"
+	"github.com/purro-wallet/purro-core/src/dtos"
+	"github.com/purro-wallet/purro-core/src/infrastructure/api"
 )
 
 // DirectSwapVolumeService calculates swap volume directly from Etherscan without database
@@ -26,7 +26,7 @@ func NewDirectSwapVolumeService(etherscanAPI *api.EtherscanAPI) *DirectSwapVolum
 }
 
 // GetSwapVolumeDirect gets swap volume directly from Etherscan with pagination
-func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *entity.SwapVolumeRequest) (*entity.SwapVolume, error) {
+func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *dtos.SwapVolumeRequest) (*dtos.SwapVolumeResponse, error) {
 	// Validate inputs
 	if req.Address == "" {
 		return nil, fmt.Errorf("address is required")
@@ -60,8 +60,16 @@ func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *
 
 	fmt.Printf("Retrieved %d token transfers\n", len(transfers.Result))
 
-	// Analyze transfers to detect swaps
-	allSwaps := s.analyzeTransfersForSwaps(transfers.Result, req.Address)
+		// Analyze transfers for swap patterns
+	swapGroups := s.analyzeTransfersForSwaps(transfers.Result)
+	
+	// Convert groups to swap transactions
+	var allSwaps []dtos.SwapTransactionDTO
+	for txHash, txTransfers := range swapGroups {
+		if swap := s.detectSwapFromTransfers(txTransfers, req.Address, txHash); swap != nil {
+			allSwaps = append(allSwaps, *swap)
+		}
+	}
 	fmt.Printf("Detected %d total swaps\n", len(allSwaps))
 
 	// Apply pagination
@@ -70,7 +78,7 @@ func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *
 	endIdx := startIdx + req.Limit
 
 	if startIdx >= totalRecords {
-		allSwaps = []entity.SwapTransaction{}
+		allSwaps = []dtos.SwapTransactionDTO{}
 	} else if endIdx > totalRecords {
 		allSwaps = allSwaps[startIdx:]
 	} else {
@@ -85,29 +93,35 @@ func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *
 
 	// Calculate pagination
 	totalPages := (totalRecords + req.Limit - 1) / req.Limit
-	pagination := entity.SwapVolumePagination{
-		Page:         req.Page,
-		Limit:        req.Limit,
-		TotalRecords: totalRecords,
-		TotalPages:   totalPages,
-		HasNext:      req.Page < totalPages,
-		HasPrev:      req.Page > 1,
+	pagination := dtos.PaginationInfo{
+		Page:       req.Page,
+		Limit:      req.Limit,
+		TotalPages: totalPages,
+		HasNext:    req.Page < totalPages,
+		HasPrev:    req.Page > 1,
 	}
 
-	return &entity.SwapVolume{
+	return &dtos.SwapVolumeResponse{
 		Address:      req.Address,
 		Timeframe:    req.Timeframe,
 		Summary:      summary,
 		Breakdown:    breakdown,
 		Transactions: allSwaps,
-		Pagination:   pagination,
+		Pagination:   dtos.SwapVolumePagination{
+			Page:         pagination.Page,
+			Limit:        pagination.Limit,
+			TotalRecords: totalRecords,
+			TotalPages:   pagination.TotalPages,
+			HasNext:      pagination.HasNext,
+			HasPrev:      pagination.HasPrev,
+		},
 	}, nil
 }
 
 // GetSwapVolumeDetailDirect gets detailed swap volume without pagination
-func (s *DirectSwapVolumeService) GetSwapVolumeDetailDirect(ctx context.Context, address string, timeframe string) (*entity.SwapVolume, error) {
+func (s *DirectSwapVolumeService) GetSwapVolumeDetailDirect(ctx context.Context, address string, timeframe string) (*dtos.SwapVolumeResponse, error) {
 	// Create request for full data
-	req := &entity.SwapVolumeRequest{
+	req := &dtos.SwapVolumeRequest{
 		Address:   address,
 		Timeframe: timeframe,
 		Page:      1,
@@ -120,42 +134,37 @@ func (s *DirectSwapVolumeService) GetSwapVolumeDetailDirect(ctx context.Context,
 	}
 
 	// Return only summary and breakdown for detail view
-	return &entity.SwapVolume{
+	return &dtos.SwapVolumeResponse{
 		Address:      result.Address,
 		Timeframe:    result.Timeframe,
 		Summary:      result.Summary,
 		Breakdown:    result.Breakdown,
-		Transactions: []entity.SwapTransaction{}, // No transactions in detail view
-		Pagination:   entity.SwapVolumePagination{},
+		Transactions: []dtos.SwapTransactionDTO{}, // No transactions in detail view
+		Pagination:   dtos.SwapVolumePagination{},
 	}, nil
 }
 
 // analyzeTransfersForSwaps detects swap transactions from token transfer patterns
-func (s *DirectSwapVolumeService) analyzeTransfersForSwaps(transfers []entity.TokenTransferEvent, userAddress string) []entity.SwapTransaction {
-	var swaps []entity.SwapTransaction
-
-	// Group transfers by transaction hash
-	transfersByTx := make(map[string][]entity.TokenTransferEvent)
+func (s *DirectSwapVolumeService) analyzeTransfersForSwaps(transfers []dtos.TokenTransferEvent) map[string][]dtos.TokenTransferEvent {
+	var swapTransfers []dtos.TokenTransferEvent
 	for _, transfer := range transfers {
-		transfersByTx[transfer.Hash] = append(transfersByTx[transfer.Hash], transfer)
-	}
-
-	// Analyze each transaction for swap pattern
-	for txHash, txTransfers := range transfersByTx {
-		if len(txTransfers) >= 2 {
-			swap := s.detectSwapFromTransfers(txTransfers, userAddress, txHash)
-			if swap != nil {
-				swaps = append(swaps, *swap)
-			}
+		// Filter for DEX-related transfers
+		if constants.IsDEXRouter(transfer.From) || constants.IsDEXRouter(transfer.To) {
+			swapTransfers = append(swapTransfers, transfer)
 		}
 	}
 
-	return swaps
+	// Group by transaction hash to identify swap patterns
+	groupedByTxHash := make(map[string][]dtos.TokenTransferEvent)
+	for _, transfer := range swapTransfers {
+		groupedByTxHash[transfer.Hash] = append(groupedByTxHash[transfer.Hash], transfer)
+	}
+
+	return groupedByTxHash
 }
 
-// detectSwapFromTransfers detects if transfers in a transaction form a swap pattern
-func (s *DirectSwapVolumeService) detectSwapFromTransfers(transfers []entity.TokenTransferEvent, userAddress string, txHash string) *entity.SwapTransaction {
-	var tokenOut, tokenIn *entity.TokenTransferEvent
+func (s *DirectSwapVolumeService) detectSwapFromTransfers(transfers []dtos.TokenTransferEvent, userAddress string, txHash string) *dtos.SwapTransactionDTO {
+	var tokenOut, tokenIn *dtos.TokenTransferEvent
 
 	// Look for pattern: User sends Token A, User receives Token B
 	for i := range transfers {
@@ -182,7 +191,7 @@ func (s *DirectSwapVolumeService) detectSwapFromTransfers(transfers []entity.Tok
 		// Get DEX info
 		dexRouter, _ := constants.GetDEXRouter(tokenIn.To)
 
-		return &entity.SwapTransaction{
+		return &dtos.SwapTransactionDTO{
 			Hash:            txHash,
 			BlockNumber:     blockNum,
 			UserAddress:     userAddress,
@@ -203,7 +212,7 @@ func (s *DirectSwapVolumeService) detectSwapFromTransfers(transfers []entity.Tok
 }
 
 // estimateVolumeUSD estimates USD volume (simplified calculation)
-func (s *DirectSwapVolumeService) estimateVolumeUSD(tokenIn, tokenOut *entity.TokenTransferEvent) float64 {
+func (s *DirectSwapVolumeService) estimateVolumeUSD(tokenIn, tokenOut *dtos.TokenTransferEvent) float64 {
 	// Simple estimation - in real scenario you'd get token prices
 	// For now, assume stablecoins are $1 and others are estimated
 
@@ -236,7 +245,7 @@ func (s *DirectSwapVolumeService) estimateVolumeUSD(tokenIn, tokenOut *entity.To
 }
 
 // calculateSummary calculates volume summary from swaps
-func (s *DirectSwapVolumeService) calculateSummary(swaps []entity.SwapTransaction) entity.SwapVolumeSummary {
+func (s *DirectSwapVolumeService) calculateSummary(swaps []dtos.SwapTransactionDTO) dtos.SwapVolumeSummary {
 	uniqueTokens := make(map[string]bool)
 	uniqueDEXes := make(map[string]bool)
 	totalVolumeUSD := 0.0
@@ -248,7 +257,7 @@ func (s *DirectSwapVolumeService) calculateSummary(swaps []entity.SwapTransactio
 		totalVolumeUSD += swap.VolumeUSD
 	}
 
-	return entity.SwapVolumeSummary{
+	return dtos.SwapVolumeSummary{
 		TotalVolumeUSD:   totalVolumeUSD,
 		TransactionCount: len(swaps),
 		UniqueTokens:     len(uniqueTokens),
@@ -257,9 +266,9 @@ func (s *DirectSwapVolumeService) calculateSummary(swaps []entity.SwapTransactio
 }
 
 // calculateBreakdown calculates volume breakdown by DEX and token
-func (s *DirectSwapVolumeService) calculateBreakdown(swaps []entity.SwapTransaction) entity.SwapVolumeBreakdown {
-	dexVolumes := make(map[string]*entity.DEXVolume)
-	tokenVolumes := make(map[string]*entity.TokenVolume)
+func (s *DirectSwapVolumeService) calculateBreakdown(swaps []dtos.SwapTransactionDTO) dtos.SwapVolumeBreakdown {
+	dexVolumes := make(map[string]*dtos.DEXVolume)
+	tokenVolumes := make(map[string]*dtos.TokenVolume)
 	totalVolume := 0.0
 
 	// Calculate totals first
@@ -270,7 +279,7 @@ func (s *DirectSwapVolumeService) calculateBreakdown(swaps []entity.SwapTransact
 	// Calculate DEX breakdown
 	for _, swap := range swaps {
 		if dexVolumes[swap.DEXAddress] == nil {
-			dexVolumes[swap.DEXAddress] = &entity.DEXVolume{
+			dexVolumes[swap.DEXAddress] = &dtos.DEXVolume{
 				Name:      swap.DEXName,
 				Address:   swap.DEXAddress,
 				VolumeUSD: 0,
@@ -285,7 +294,7 @@ func (s *DirectSwapVolumeService) calculateBreakdown(swaps []entity.SwapTransact
 	for _, swap := range swaps {
 		// Count input token
 		if tokenVolumes[swap.TokenInAddress] == nil {
-			tokenVolumes[swap.TokenInAddress] = &entity.TokenVolume{
+			tokenVolumes[swap.TokenInAddress] = &dtos.TokenVolume{
 				Symbol:    swap.TokenInSymbol,
 				Address:   swap.TokenInAddress,
 				VolumeUSD: 0,
@@ -297,7 +306,7 @@ func (s *DirectSwapVolumeService) calculateBreakdown(swaps []entity.SwapTransact
 
 		// Count output token
 		if tokenVolumes[swap.TokenOutAddress] == nil {
-			tokenVolumes[swap.TokenOutAddress] = &entity.TokenVolume{
+			tokenVolumes[swap.TokenOutAddress] = &dtos.TokenVolume{
 				Symbol:    swap.TokenOutSymbol,
 				Address:   swap.TokenOutAddress,
 				VolumeUSD: 0,
@@ -309,7 +318,7 @@ func (s *DirectSwapVolumeService) calculateBreakdown(swaps []entity.SwapTransact
 	}
 
 	// Convert maps to slices and calculate percentages
-	var dexBreakdown []entity.DEXVolume
+	var dexBreakdown []dtos.DEXVolume
 	for _, dex := range dexVolumes {
 		if totalVolume > 0 {
 			dex.Percentage = (dex.VolumeUSD / totalVolume) * 100
@@ -317,7 +326,7 @@ func (s *DirectSwapVolumeService) calculateBreakdown(swaps []entity.SwapTransact
 		dexBreakdown = append(dexBreakdown, *dex)
 	}
 
-	var tokenBreakdown []entity.TokenVolume
+	var tokenBreakdown []dtos.TokenVolume
 	for _, token := range tokenVolumes {
 		if totalVolume > 0 {
 			token.Percentage = (token.VolumeUSD / totalVolume) * 100
@@ -325,7 +334,7 @@ func (s *DirectSwapVolumeService) calculateBreakdown(swaps []entity.SwapTransact
 		tokenBreakdown = append(tokenBreakdown, *token)
 	}
 
-	return entity.SwapVolumeBreakdown{
+	return dtos.SwapVolumeBreakdown{
 		ByDEX:   dexBreakdown,
 		ByToken: tokenBreakdown,
 	}

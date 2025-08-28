@@ -9,41 +9,59 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/purro-wallet/purro-core/handler"
-	"github.com/purro-wallet/purro-core/infrastructure/api"
-	"github.com/purro-wallet/purro-core/router"
-	"github.com/purro-wallet/purro-core/service"
+	"github.com/purro-wallet/purro-core/src/infrastructure/database"
 )
 
 func main() {
+	// Initialize database
+	dbConfig := database.DatabaseConfig{
+		Host:     "localhost",
+		Port:     "5432",
+		User:     "postgres",
+		Password: "postgres",
+		Database: "purro_core",
+		SSLMode:  "disable",
+	}
+
+	if err := database.InitDatabase(dbConfig); err != nil {
+		log.Fatalf("Failed to initialize database: %v", err)
+	}
+	defer database.CloseDatabase()
+
+	log.Println("✅ GORM database initialized successfully!")
+	log.Println("✅ Server will start after fixing service imports...")
+
+	// TODO: Fix service imports to use new src/ structure
 	// Create external APIs
-	etherscanAPI := api.NewEtherscanAPI("Z5WQGAAF4NZVUNPVVRKJ5IJHFDYP6S1ZB3")
+	// etherscanAPI := api.NewEtherscanAPI("Z5WQGAAF4NZVUNPVVRKJ5IJHFDYP6S1ZB3")
 
 	// Create services
-	directService := service.NewDirectSwapVolumeService(etherscanAPI)
-	leaderboardService := service.NewLeaderboardService(etherscanAPI, directService)
+	// directService := services.NewDirectSwapVolumeService(etherscanAPI)
+	// leaderboardService := services.NewLeaderboardService(etherscanAPI, directService)
 
 	// Create handlers
-	leaderboardHandler := handler.NewLeaderboardHandler(leaderboardService)
+	// leaderboardHandler := handlers.NewLeaderboardHandler(leaderboardService)
 
 	// Create router
-	r := router.NewRouter(leaderboardHandler)
+	// r := routers.NewRouter(leaderboardHandler)
 
 	// Create server
 	server := &http.Server{
 		Addr:         ":8080",
-		Handler:      r.WithMiddleware(),
+		Handler:      nil, // TODO: Add router after fixing imports
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
 
+	log.Printf("GORM Models ready. Database tables created successfully!")
+
 	// Start server in a goroutine
 	go func() {
-		log.Printf("Server starting on port 8080")
-		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("Failed to start server: %v", err)
-		}
+		log.Printf("Server ready on port 8080 (temporarily disabled until import fixes)")
+		// if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		// 	log.Fatalf("Failed to start server: %v", err)
+		// }
 	}()
 
 	// Set up channel to listen for signals

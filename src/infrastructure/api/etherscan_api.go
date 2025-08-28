@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/purro-wallet/purro-core/domain/entity"
+	"github.com/purro-wallet/purro-core/src/dtos"
 )
 
 type EtherscanAPI struct {
@@ -62,7 +62,7 @@ func (e *EtherscanAPI) GetLatestBlockNumber() (int64, error) {
 
 // GetAllTokenTransfersInRange gets all token transfers in a block range (no specific address)
 // Note: This is a workaround since Etherscan requires an address. We'll scan major DEX addresses.
-func (e *EtherscanAPI) GetAllTokenTransfersInRange(fromBlock, toBlock int64) (*entity.TokenTransferResponse, error) {
+func (e *EtherscanAPI) GetAllTokenTransfersInRange(fromBlock, toBlock int64) (*dtos.TokenTransferResponse, error) {
 	// Since Etherscan API requires an address, we'll scan major DEX addresses to find active traders
 	dexAddresses := []string{
 		"0xcfc1ef3692f50ea249698e7161043581541ce572", // HyperEVM DEX Router 1
@@ -70,7 +70,7 @@ func (e *EtherscanAPI) GetAllTokenTransfersInRange(fromBlock, toBlock int64) (*e
 		"0xf3b57fe4d5d0927c3a5e549cb6af1866687e2d62", // HyperEVM DEX Router 3
 	}
 
-	var allTransfers []entity.TokenTransferEvent
+	var allTransfers []dtos.TokenTransferEvent
 
 	// Get transfers for each DEX address to discover active traders
 	for _, dexAddress := range dexAddresses {
@@ -86,7 +86,7 @@ func (e *EtherscanAPI) GetAllTokenTransfersInRange(fromBlock, toBlock int64) (*e
 
 	fmt.Printf("Collected %d total transfers from %d DEX addresses\n", len(allTransfers), len(dexAddresses))
 
-	return &entity.TokenTransferResponse{
+	return &dtos.TokenTransferResponse{
 		Status:  "1",
 		Message: "OK",
 		Result:  allTransfers,
@@ -94,7 +94,7 @@ func (e *EtherscanAPI) GetAllTokenTransfersInRange(fromBlock, toBlock int64) (*e
 }
 
 // GetNormalTransactions gets normal transactions for an address
-func (e *EtherscanAPI) GetNormalTransactions(address string, startBlock, endBlock int64, page, offset int) (*entity.ExternalAPIResponse, error) {
+func (e *EtherscanAPI) GetNormalTransactions(address string, startBlock, endBlock int64, page, offset int) (*dtos.ExternalAPIResponse, error) {
 	url := fmt.Sprintf("%s?chainid=%s&module=account&action=txlist&address=%s&startblock=%d&endblock=%d&page=%d&offset=%d&sort=desc&apikey=%s",
 		e.baseURL, e.chainID, address, startBlock, endBlock, page, offset, e.apiKey)
 
@@ -129,7 +129,7 @@ func (e *EtherscanAPI) GetNormalTransactions(address string, startBlock, endBloc
 	}
 
 	// Try to parse result as array of transactions
-	var transactions []entity.ExternalTransaction
+	var transactions []dtos.ExternalTransaction
 	err = json.Unmarshal(rawResponse.Result, &transactions)
 	if err != nil {
 		// If it fails, result might be a string (error case)
@@ -140,7 +140,7 @@ func (e *EtherscanAPI) GetNormalTransactions(address string, startBlock, endBloc
 		return nil, fmt.Errorf("failed to parse transactions: %w", err)
 	}
 
-	return &entity.ExternalAPIResponse{
+	return &dtos.ExternalAPIResponse{
 		Status:  rawResponse.Status,
 		Message: rawResponse.Message,
 		Result:  transactions,
@@ -148,13 +148,13 @@ func (e *EtherscanAPI) GetNormalTransactions(address string, startBlock, endBloc
 }
 
 // GetRecentTransactions gets recent transactions (last 24h)
-func (e *EtherscanAPI) GetRecentTransactions(address string) (*entity.ExternalAPIResponse, error) {
+func (e *EtherscanAPI) GetRecentTransactions(address string) (*dtos.ExternalAPIResponse, error) {
 	// Get latest 20 transactions for debugging
 	return e.GetNormalTransactions(address, 0, 99999999, 1, 20)
 }
 
 // GetEventLogs gets event logs for swap volume calculation
-func (e *EtherscanAPI) GetEventLogs(address string, fromBlock, toBlock int64) (*entity.EventLogsResponse, error) {
+func (e *EtherscanAPI) GetEventLogs(address string, fromBlock, toBlock int64) (*dtos.EventLogsResponse, error) {
 	// Transfer event signature: Transfer(address,address,uint256)
 	transferTopic := "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 
@@ -176,7 +176,7 @@ func (e *EtherscanAPI) GetEventLogs(address string, fromBlock, toBlock int64) (*
 	// Log response for debugging
 	fmt.Printf("Event Logs Response: %s\n", string(body))
 
-	var response entity.EventLogsResponse
+	var response dtos.EventLogsResponse
 	err = json.Unmarshal(body, &response)
 	if err != nil {
 		return nil, fmt.Errorf("failed to unmarshal logs response: %w", err)
@@ -190,7 +190,7 @@ func (e *EtherscanAPI) GetEventLogs(address string, fromBlock, toBlock int64) (*
 }
 
 // GetTokenTransferEvents gets ERC20 token transfer events for an address
-func (e *EtherscanAPI) GetTokenTransferEvents(address string, fromBlock, toBlock int64) (*entity.TokenTransferResponse, error) {
+func (e *EtherscanAPI) GetTokenTransferEvents(address string, fromBlock, toBlock int64) (*dtos.TokenTransferResponse, error) {
 	url := fmt.Sprintf("%s?chainid=%s&module=account&action=tokentx&address=%s&startblock=%d&endblock=%d&page=1&offset=100&sort=desc&apikey=%s",
 		e.baseURL, e.chainID, address, fromBlock, toBlock, e.apiKey)
 
@@ -208,7 +208,7 @@ func (e *EtherscanAPI) GetTokenTransferEvents(address string, fromBlock, toBlock
 	// Log response for debugging
 	fmt.Printf("Token Transfer Response: %s\n", string(body))
 
-	var response entity.TokenTransferResponse
+	var response dtos.TokenTransferResponse
 	err = json.Unmarshal(body, &response)
 	if err != nil {
 		return nil, fmt.Errorf("failed to unmarshal token transfer response: %w", err)

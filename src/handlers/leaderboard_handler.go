@@ -5,9 +5,9 @@ import (
 	"strconv"
 
 	"github.com/gorilla/mux"
-	"github.com/purro-wallet/purro-core/domain/entity"
-	"github.com/purro-wallet/purro-core/service"
-	"github.com/purro-wallet/purro-core/utils"
+	"github.com/purro-wallet/purro-core/src/dtos"
+	service "github.com/purro-wallet/purro-core/src/services"
+	"github.com/purro-wallet/purro-core/src/utils"
 )
 
 // LeaderboardHandler handles leaderboard-related HTTP requests
@@ -83,8 +83,8 @@ func (h *LeaderboardHandler) GetTraderDetail(w http.ResponseWriter, r *http.Requ
 }
 
 // parseLeaderboardRequest parses query parameters into LeaderboardRequest
-func (h *LeaderboardHandler) parseLeaderboardRequest(r *http.Request) (*entity.LeaderboardRequest, error) {
-	req := &entity.LeaderboardRequest{}
+func (h *LeaderboardHandler) parseLeaderboardRequest(r *http.Request) (*dtos.LeaderboardRequest, error) {
+	req := &dtos.LeaderboardRequest{}
 
 	// Parse timeframe (default: 24h)
 	timeframe := r.URL.Query().Get("timeframe")
