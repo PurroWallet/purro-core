@@ -18,10 +18,10 @@ func RespondWithJSON(w http.ResponseWriter, code int, payload interface{}) {
 		Success: code >= 200 && code < 300,
 		Data:    payload,
 	}
-	
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	
+
 	if err := json.NewEncoder(w).Encode(response); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
@@ -33,10 +33,10 @@ func RespondWithError(w http.ResponseWriter, code int, message string) {
 		Success: false,
 		Error:   message,
 	}
-	
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	
+
 	if err := json.NewEncoder(w).Encode(response); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}

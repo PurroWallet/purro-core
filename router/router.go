@@ -2,7 +2,6 @@ package router
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/gorilla/mux"
 	"github.com/purro-wallet/purro-core/handler"
@@ -11,16 +10,16 @@ import (
 // Router handles HTTP routing
 type Router struct {
 	*mux.Router
-	tokenHandler *handler.TokenHandler
+	leaderboardHandler *handler.LeaderboardHandler
 }
 
 // NewRouter creates a new Router
-func NewRouter(tokenHandler *handler.TokenHandler) *Router {
+func NewRouter(leaderboardHandler *handler.LeaderboardHandler) *Router {
 	r := &Router{
-		Router:       mux.NewRouter(),
-		tokenHandler: tokenHandler,
+		Router:             mux.NewRouter(),
+		leaderboardHandler: leaderboardHandler,
 	}
-	
+
 	r.setupRoutes()
 	return r
 }
@@ -29,10 +28,12 @@ func NewRouter(tokenHandler *handler.TokenHandler) *Router {
 func (r *Router) setupRoutes() {
 	// API routes
 	api := r.PathPrefix("/api/v1").Subrouter()
-	
-	// Register token routes
-	r.tokenHandler.RegisterRoutes(api)
-	
+
+	// Register leaderboard routes (main feature)
+	if r.leaderboardHandler != nil {
+		r.leaderboardHandler.RegisterRoutes(api)
+	}
+
 	// Health check
 	r.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -48,13 +49,12 @@ func (r *Router) WithMiddleware() http.Handler {
 // loggerMiddleware logs HTTP requests
 func (r *Router) loggerMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		start := time.Now()
-		
+		// start := time.Now()
+
 		next.ServeHTTP(w, req)
-		
+
 		// Log request details
-		duration := time.Since(start)
-		
+
 		// In a real application, use a proper logger
 		// log.Printf("%s %s %s %s", req.Method, req.RequestURI, req.RemoteAddr, duration)
 	})
@@ -66,12 +66,12 @@ func (r *Router) corsMiddleware(next http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
-		
+
 		if req.Method == "OPTIONS" {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		
+
 		next.ServeHTTP(w, req)
 	})
 }
