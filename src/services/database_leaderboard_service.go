@@ -72,7 +72,6 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 
 	var userRankings []UserRankingData
 
-		// Query from user_trading_activities for better performance with hourly data
 	query := s.db.Table("user_trading_activities").
 		Select(`
 			address,
@@ -195,7 +194,7 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 	}
 
 	var userDetail UserDetailData
-	
+
 	// Query from user_trading_activities for better performance
 	err := s.db.Table("user_trading_activities").
 		Select(`
