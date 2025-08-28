@@ -107,9 +107,6 @@ func (e *EtherscanAPI) GetNormalTransactions(address string, startBlock, endBloc
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
-	// Log response for debugging
-	fmt.Printf("API Response: %s\n", string(body))
-
 	// First parse into a flexible structure
 	var rawResponse struct {
 		Status  string          `json:"status"`
@@ -171,9 +168,6 @@ func (e *EtherscanAPI) GetEventLogs(address string, fromBlock, toBlock int64) (*
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
-	// Log response for debugging
-	fmt.Printf("Event Logs Response: %s\n", string(body))
-
 	var response dtos.EventLogsResponse
 	err = json.Unmarshal(body, &response)
 	if err != nil {
@@ -202,9 +196,6 @@ func (e *EtherscanAPI) GetTokenTransferEvents(address string, fromBlock, toBlock
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
-
-	// Log response for debugging
-	fmt.Printf("Token Transfer Response: %s\n", string(body))
 
 	var response dtos.TokenTransferResponse
 	err = json.Unmarshal(body, &response)
