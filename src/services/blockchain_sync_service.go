@@ -149,9 +149,8 @@ func (s *BlockchainSyncService) processTransfers(transfers []dtos.TokenTransferE
 					DEXName:     swap.DEXName,
 				}
 
-				// Use GORM's OnConflict to handle duplicates
-				result := s.db.Where("tx_hash = ? AND user_address = ?", dbSwap.TxHash, dbSwap.UserAddress).
-					FirstOrCreate(dbSwap)
+				// Use GORM's FirstOrCreate to handle duplicates by tx_hash only
+				result := s.db.Where("tx_hash = ?", dbSwap.TxHash).FirstOrCreate(&dbSwap)
 
 				if result.Error == nil && result.RowsAffected > 0 {
 					swapsDetected++
