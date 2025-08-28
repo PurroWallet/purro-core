@@ -267,9 +267,41 @@ func (s *BlockchainSyncService) estimateVolumeUSD(tokenIn, tokenOut *dtos.TokenT
 
 // updateUserTradingActivities aggregates swap data into hourly user activities
 func (s *BlockchainSyncService) updateUserTradingActivities() error {
-	// Get current hour truncated
-	currentHour := time.Now().Truncate(time.Hour)
+	// Find all unprocessed hours from swap_transactions
+	var unprocessedHours []time.Time
+	err := s.db.Raw(`
+		SELECT DISTINCT DATE_TRUNC('hour', timestamp) as hour
+		FROM swap_transactions 
+		WHERE DATE_TRUNC('hour', timestamp) NOT IN (
+			SELECT DISTINCT hour FROM user_trading_activities
+		)
+		ORDER BY hour
+	`).Scan(&unprocessedHours).Error
 
+	if err != nil {
+		return fmt.Errorf("failed to find unprocessed hours: %w", err)
+	}
+
+	if len(unprocessedHours) == 0 {
+		// No new hours to process
+		return nil
+	}
+
+	fmt.Printf("📈 Processing %d unprocessed hours\n", len(unprocessedHours))
+
+	// Process each unprocessed hour
+	for _, hourToProcess := range unprocessedHours {
+		err := s.processHourlyData(hourToProcess)
+		if err != nil {
+			return fmt.Errorf("failed to process hour %s: %w", hourToProcess.Format("2006-01-02 15:04"), err)
+		}
+	}
+
+	return nil
+}
+
+// processHourlyData processes trading data for a specific hour
+func (s *BlockchainSyncService) processHourlyData(hour time.Time) error {
 	// Query this hour's swaps grouped by user
 	type UserHourlyStats struct {
 		UserAddress      string  `gorm:"column:user_address"`
@@ -288,16 +320,17 @@ func (s *BlockchainSyncService) updateUserTradingActivities() error {
 		FROM swap_transactions 
 		WHERE DATE_TRUNC('hour', timestamp) = ?
 		GROUP BY user_address
-	`, currentHour).Scan(&userStats).Error
+	`, hour).Scan(&userStats).Error
 
 	if err != nil {
-		return fmt.Errorf("failed to query user stats: %w", err)
+		return fmt.Errorf("failed to query user stats for hour %s: %w", hour.Format("2006-01-02 15:04"), err)
 	}
 
-	// Update or create user trading activities (only log if there are users to update)
+	// Update or create user trading activities
 	if len(userStats) > 0 {
-		fmt.Printf("📈 Updating hourly activities for %d users at %s\n", len(userStats), currentHour.Format("2006-01-02 15:04"))
+		fmt.Printf("� Processing hour %s: %d users found\n", hour.Format("2006-01-02 15:04"), len(userStats))
 	}
+
 	for _, stat := range userStats {
 		// Calculate points
 		volumePoints := int(stat.TotalVolumeUSD * 0.1)   // 0.1 pts per $1
@@ -307,7 +340,7 @@ func (s *BlockchainSyncService) updateUserTradingActivities() error {
 
 		activity := models.UserTradingActivity{
 			Address:           stat.UserAddress,
-			Hour:              currentHour,
+			Hour:              hour,
 			TotalVolumeUSD:    stat.TotalVolumeUSD,
 			TransactionCount:  stat.TransactionCount,
 			UniqueTokens:      stat.UniqueTokens,
@@ -317,7 +350,7 @@ func (s *BlockchainSyncService) updateUserTradingActivities() error {
 			TokenPoints:       tokenPoints,
 		}
 
-		// Use GORM's OnConflict to update existing records
+		// Use GORM's FirstOrCreate to handle duplicates
 		s.db.Where("address = ? AND hour = ?", activity.Address, activity.Hour).
 			Assign(map[string]interface{}{
 				"total_volume_usd":   activity.TotalVolumeUSD,
