@@ -59,6 +59,7 @@ func runMigrations() error {
 
 	// Auto-migrate all models
 	err := DB.AutoMigrate(
+		&models.SyncStatus{},
 		&models.UserTradingActivity{},
 		&models.SwapTransaction{},
 		&models.TokenInfo{},
@@ -80,10 +81,10 @@ func runMigrations() error {
 
 // createCustomIndexes creates additional indexes for optimal performance
 func createCustomIndexes() error {
-	// Composite index for user trading activities (one record per user per day)
+	// Composite index for user trading activities (one record per user per hour)
 	if err := DB.Exec(`
 		CREATE UNIQUE INDEX IF NOT EXISTS idx_user_trading_unique 
-		ON user_trading_activities(address, date)
+		ON user_trading_activities(address, hour)
 	`).Error; err != nil {
 		return fmt.Errorf("failed to create unique user trading index: %w", err)
 	}
@@ -91,7 +92,7 @@ func createCustomIndexes() error {
 	// Performance index for leaderboard queries
 	if err := DB.Exec(`
 		CREATE INDEX IF NOT EXISTS idx_user_trading_leaderboard 
-		ON user_trading_activities(date, points DESC, total_volume_usd DESC)
+		ON user_trading_activities(hour, points DESC, total_volume_usd DESC)
 	`).Error; err != nil {
 		return fmt.Errorf("failed to create leaderboard index: %w", err)
 	}

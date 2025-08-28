@@ -266,20 +266,20 @@ func (s *BlockchainSyncService) estimateVolumeUSD(tokenIn, tokenOut *dtos.TokenT
 	return 100.0 // Placeholder volume
 }
 
-// updateUserTradingActivities aggregates swap data into daily user activities
+// updateUserTradingActivities aggregates swap data into hourly user activities
 func (s *BlockchainSyncService) updateUserTradingActivities() error {
-	// Get today's date
-	today := time.Now().Truncate(24 * time.Hour)
+	// Get current hour truncated
+	currentHour := time.Now().Truncate(time.Hour)
 
-	// Query today's swaps grouped by user
-	type UserDailyStats struct {
+	// Query this hour's swaps grouped by user
+	type UserHourlyStats struct {
 		UserAddress      string  `gorm:"column:user_address"`
 		TransactionCount int     `gorm:"column:transaction_count"`
 		TotalVolumeUSD   float64 `gorm:"column:total_volume_usd"`
 		UniqueTokens     int     `gorm:"column:unique_tokens"`
 	}
 
-	var userStats []UserDailyStats
+	var userStats []UserHourlyStats
 	err := s.db.Raw(`
 		SELECT 
 			user_address,
@@ -287,9 +287,9 @@ func (s *BlockchainSyncService) updateUserTradingActivities() error {
 			COALESCE(SUM(volume_usd), 0) as total_volume_usd,
 			COUNT(DISTINCT from_token) + COUNT(DISTINCT to_token) as unique_tokens
 		FROM swap_transactions 
-		WHERE DATE(timestamp) = DATE(?)
+		WHERE DATE_TRUNC('hour', timestamp) = ?
 		GROUP BY user_address
-	`, today).Scan(&userStats).Error
+	`, currentHour).Scan(&userStats).Error
 
 	if err != nil {
 		return fmt.Errorf("failed to query user stats: %w", err)
@@ -297,7 +297,7 @@ func (s *BlockchainSyncService) updateUserTradingActivities() error {
 
 	// Update or create user trading activities (only log if there are users to update)
 	if len(userStats) > 0 {
-		fmt.Printf("📈 Updating activities for %d users\n", len(userStats))
+		fmt.Printf("📈 Updating hourly activities for %d users at %s\n", len(userStats), currentHour.Format("2006-01-02 15:04"))
 	}
 	for _, stat := range userStats {
 		// Calculate points
@@ -308,7 +308,7 @@ func (s *BlockchainSyncService) updateUserTradingActivities() error {
 
 		activity := models.UserTradingActivity{
 			Address:           stat.UserAddress,
-			Date:              today,
+			Hour:              currentHour,
 			TotalVolumeUSD:    stat.TotalVolumeUSD,
 			TransactionCount:  stat.TransactionCount,
 			UniqueTokens:      stat.UniqueTokens,
@@ -319,7 +319,7 @@ func (s *BlockchainSyncService) updateUserTradingActivities() error {
 		}
 
 		// Use GORM's OnConflict to update existing records
-		s.db.Where("address = ? AND date = ?", activity.Address, activity.Date).
+		s.db.Where("address = ? AND hour = ?", activity.Address, activity.Hour).
 			Assign(map[string]interface{}{
 				"total_volume_usd":   activity.TotalVolumeUSD,
 				"transaction_count":  activity.TransactionCount,

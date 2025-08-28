@@ -33,7 +33,7 @@ func NewDatabaseLeaderboardService() *DatabaseLeaderboardService {
 // GetLeaderboard gets trader leaderboard with ranking from database
 func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dtos.LeaderboardRequest) (*dtos.LeaderboardResponse, error) {
 	// Validate inputs
-	if req.Timeframe != "24h" && req.Timeframe != "7d" {
+	if req.Timeframe != "1h" && req.Timeframe != "12h" && req.Timeframe != "24h" && req.Timeframe != "7d" {
 		req.Timeframe = "24h"
 	}
 	if req.Page < 1 {
@@ -46,10 +46,17 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 	// Calculate date range
 	var startDate time.Time
 	now := time.Now()
-	if req.Timeframe == "24h" {
+	switch req.Timeframe {
+	case "1h":
+		startDate = now.Add(-1 * time.Hour) // Exactly 1 hour ago
+	case "12h":
+		startDate = now.Add(-12 * time.Hour) // Exactly 12 hours ago
+	case "24h":
 		startDate = now.Add(-24 * time.Hour) // Exactly 24 hours ago
-	} else { // 7d
+	case "7d":
 		startDate = now.Add(-7 * 24 * time.Hour) // Exactly 7 days ago
+	default:
+		startDate = now.Add(-24 * time.Hour) // Default to 24h
 	}
 
 	fmt.Printf("📊 Getting leaderboard for %s (from %s to %s)\n", req.Timeframe,
@@ -65,16 +72,16 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 
 	var userRankings []UserRankingData
 
-	// Build query with filters - query from swap_transactions for real-time accuracy
-	query := s.db.Table("swap_transactions").
+		// Query from user_trading_activities for better performance with hourly data
+	query := s.db.Table("user_trading_activities").
 		Select(`
-			user_address as address,
-			COUNT(*) as total_transactions,
-			COALESCE(SUM(volume_usd), 0) as total_volume_usd,
-			COUNT(DISTINCT from_token) + COUNT(DISTINCT to_token) as total_unique_tokens
+			address,
+			SUM(total_volume_usd) as total_volume_usd,
+			SUM(transaction_count) as total_transactions,
+			MAX(unique_tokens) as total_unique_tokens
 		`).
-		Where("timestamp >= ?", startDate).
-		Group("user_address")
+		Where("hour >= ?", startDate).
+		Group("address")
 
 	// Apply filters (need to use HAVING because we use aggregation)
 	if req.MinVolume > 0 {
@@ -154,17 +161,24 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 // GetTraderDetail gets detailed information for a specific trader from database
 func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, address string, timeframe string) (*dtos.TraderDetailResponse, error) {
 	// Validate timeframe
-	if timeframe != "24h" && timeframe != "7d" {
+	if timeframe != "1h" && timeframe != "12h" && timeframe != "24h" && timeframe != "7d" {
 		timeframe = "24h"
 	}
 
 	// Calculate date range
 	var startDate time.Time
 	now := time.Now()
-	if timeframe == "24h" {
-		startDate = now.AddDate(0, 0, -1).Truncate(24 * time.Hour)
-	} else {
-		startDate = now.AddDate(0, 0, -7).Truncate(24 * time.Hour)
+	switch timeframe {
+	case "1h":
+		startDate = now.Add(-1 * time.Hour) // Exactly 1 hour ago
+	case "12h":
+		startDate = now.Add(-12 * time.Hour) // Exactly 12 hours ago
+	case "24h":
+		startDate = now.Add(-24 * time.Hour) // Exactly 24 hours ago
+	case "7d":
+		startDate = now.Add(-7 * 24 * time.Hour) // Exactly 7 days ago
+	default:
+		startDate = now.Add(-24 * time.Hour) // Default to 24h
 	}
 
 	fmt.Printf("👤 Getting trader detail for %s (%s)\n", address, timeframe)
@@ -181,17 +195,15 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 	}
 
 	var userDetail UserDetailData
+	
+	// Query from user_trading_activities for better performance
 	err := s.db.Table("user_trading_activities").
 		Select(`
-			SUM(points) as total_points,
 			SUM(total_volume_usd) as total_volume_usd,
 			SUM(transaction_count) as total_transactions,
-			MAX(unique_tokens) as total_unique_tokens,
-			SUM(volume_points) as volume_points,
-			SUM(transaction_points) as transaction_points,
-			SUM(token_points) as token_points
+			MAX(unique_tokens) as total_unique_tokens
 		`).
-		Where("address = ? AND date >= ?", address, startDate).
+		Where("address = ? AND hour >= ?", address, startDate).
 		First(&userDetail).Error
 
 	if err != nil {
@@ -212,19 +224,39 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 		return nil, fmt.Errorf("failed to get trader detail: %w", err)
 	}
 
-	// Get user's rank
+	// Calculate points based on real data
+	volumePoints := int(userDetail.TotalVolumeUSD * s.pointSystem.VolumeMultiplier)
+	transactionPoints := userDetail.TotalTransactions * int(s.pointSystem.TransactionPoints)
+	tokenPoints := userDetail.TotalUniqueTokens * int(s.pointSystem.UniqueTokenPoints)
+	totalPoints := volumePoints + transactionPoints + tokenPoints
+
+	// Update userDetail with calculated points
+	userDetail.VolumePoints = volumePoints
+	userDetail.TransactionPoints = transactionPoints
+	userDetail.TokenPoints = tokenPoints
+	userDetail.TotalPoints = totalPoints
+
+	// Get user's rank by counting users with higher points from user_trading_activities
 	var rank int64
 	s.db.Table("user_trading_activities").
 		Select("COUNT(DISTINCT address) + 1").
 		Where(`
-			date >= ? AND address != ? AND
+			hour >= ? AND address != ? AND
 			address IN (
 				SELECT address FROM user_trading_activities 
-				WHERE date >= ? 
+				WHERE hour >= ? 
 				GROUP BY address 
-				HAVING SUM(points) > ?
+				HAVING (
+					SUM(total_volume_usd) * ? + 
+					SUM(transaction_count) * ? + 
+					MAX(unique_tokens) * ?
+				) > ?
 			)
-		`, startDate, address, startDate, userDetail.TotalPoints).
+		`, startDate, address, startDate,
+			s.pointSystem.VolumeMultiplier,
+			s.pointSystem.TransactionPoints,
+			s.pointSystem.UniqueTokenPoints,
+			totalPoints).
 		Scan(&rank)
 
 	// Get recent swap transactions
@@ -272,100 +304,4 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 		PointBreakdown: breakdown,
 		RecentActivity: recentActivity,
 	}, nil
-}
-
-// calculateSummaryFromDB calculates summary from database records
-func (s *DatabaseLeaderboardService) calculateSummaryFromDB(swaps []models.SwapTransaction) dtos.SwapVolumeSummary {
-	uniqueTokens := make(map[string]bool)
-	uniqueDEXes := make(map[string]bool)
-	totalVolumeUSD := 0.0
-
-	for _, swap := range swaps {
-		uniqueTokens[swap.FromToken] = true
-		uniqueTokens[swap.ToToken] = true
-		uniqueDEXes[swap.DEXRouter] = true
-		totalVolumeUSD += swap.VolumeUSD
-	}
-
-	return dtos.SwapVolumeSummary{
-		TotalVolumeUSD:   totalVolumeUSD,
-		TransactionCount: len(swaps),
-		UniqueTokens:     len(uniqueTokens),
-		UniqueDEXes:      len(uniqueDEXes),
-	}
-}
-
-// calculateBreakdownFromDB calculates breakdown from database records
-func (s *DatabaseLeaderboardService) calculateBreakdownFromDB(swaps []models.SwapTransaction) dtos.SwapVolumeBreakdown {
-	dexVolumes := make(map[string]*dtos.DEXVolume)
-	tokenVolumes := make(map[string]*dtos.TokenVolume)
-	totalVolume := 0.0
-
-	// Calculate totals first
-	for _, swap := range swaps {
-		totalVolume += swap.VolumeUSD
-	}
-
-	// Calculate DEX breakdown
-	for _, swap := range swaps {
-		if dexVolumes[swap.DEXRouter] == nil {
-			dexVolumes[swap.DEXRouter] = &dtos.DEXVolume{
-				Name:      swap.DEXName,
-				Address:   swap.DEXRouter,
-				VolumeUSD: 0,
-				TxCount:   0,
-			}
-		}
-		dexVolumes[swap.DEXRouter].VolumeUSD += swap.VolumeUSD
-		dexVolumes[swap.DEXRouter].TxCount++
-	}
-
-	// Calculate token breakdown
-	for _, swap := range swaps {
-		// Count input token
-		if tokenVolumes[swap.FromToken] == nil {
-			tokenVolumes[swap.FromToken] = &dtos.TokenVolume{
-				Symbol:    swap.FromSymbol,
-				Address:   swap.FromToken,
-				VolumeUSD: 0,
-				TxCount:   0,
-			}
-		}
-		tokenVolumes[swap.FromToken].VolumeUSD += swap.VolumeUSD
-		tokenVolumes[swap.FromToken].TxCount++
-
-		// Count output token
-		if tokenVolumes[swap.ToToken] == nil {
-			tokenVolumes[swap.ToToken] = &dtos.TokenVolume{
-				Symbol:    swap.ToSymbol,
-				Address:   swap.ToToken,
-				VolumeUSD: 0,
-				TxCount:   0,
-			}
-		}
-		tokenVolumes[swap.ToToken].VolumeUSD += swap.VolumeUSD
-		tokenVolumes[swap.ToToken].TxCount++
-	}
-
-	// Convert maps to slices and calculate percentages
-	var dexBreakdown []dtos.DEXVolume
-	for _, dex := range dexVolumes {
-		if totalVolume > 0 {
-			dex.Percentage = (dex.VolumeUSD / totalVolume) * 100
-		}
-		dexBreakdown = append(dexBreakdown, *dex)
-	}
-
-	var tokenBreakdown []dtos.TokenVolume
-	for _, token := range tokenVolumes {
-		if totalVolume > 0 {
-			token.Percentage = (token.VolumeUSD / totalVolume) * 100
-		}
-		tokenBreakdown = append(tokenBreakdown, *token)
-	}
-
-	return dtos.SwapVolumeBreakdown{
-		ByDEX:   dexBreakdown,
-		ByToken: tokenBreakdown,
-	}
 }

@@ -21,11 +21,11 @@ type SyncStatus struct {
 	CreatedAt       time.Time `gorm:"autoCreateTime" json:"created_at"`
 }
 
-// UserTradingActivity stores aggregated trading data per user per day
+// UserTradingActivity stores aggregated trading data per user per hour
 type UserTradingActivity struct {
 	ID      uint      `gorm:"primaryKey;autoIncrement" json:"id"`
 	Address string    `gorm:"type:varchar(42);index;not null" json:"address"` // Wallet address
-	Date    time.Time `gorm:"type:date;index;not null" json:"date"`           // Trading date
+	Hour    time.Time `gorm:"index;not null" json:"hour"`                     // Trading hour (truncated, e.g., 2024-01-01 14:00:00)
 
 	// Volume metrics
 	TotalVolumeUSD   float64 `gorm:"type:decimal(20,8);default:0" json:"total_volume_usd"` // Total USD volume
@@ -131,7 +131,7 @@ func (PriceHistory) TableName() string {
 //   - PRIMARY KEY (id)
 //   - INDEX (address)
 //   - INDEX (date)
-//   - UNIQUE INDEX (address, date) - one record per user per day
+//   - UNIQUE INDEX (address, hour) - one record per user per hour
 //
 // swap_transactions:
 //   - PRIMARY KEY (id)
