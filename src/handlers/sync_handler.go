@@ -1,0 +1,58 @@
+package handler
+
+import (
+	"net/http"
+
+	"github.com/gorilla/mux"
+	service "github.com/purro-wallet/purro-core/src/services"
+	"github.com/purro-wallet/purro-core/src/utils"
+)
+
+// SyncHandler handles blockchain sync-related HTTP requests
+type SyncHandler struct {
+	syncService *service.BlockchainSyncService
+}
+
+// NewSyncHandler creates a new SyncHandler
+func NewSyncHandler(syncService *service.BlockchainSyncService) *SyncHandler {
+	return &SyncHandler{
+		syncService: syncService,
+	}
+}
+
+// RegisterRoutes registers the sync routes
+func (h *SyncHandler) RegisterRoutes(router *mux.Router) {
+	// Sync API (for cronjob)
+	router.HandleFunc("/sync", h.SyncBlockchainData).Methods("POST")
+
+	// Sync status API (for monitoring)
+	router.HandleFunc("/sync/status", h.GetSyncStatus).Methods("GET")
+}
+
+// SyncBlockchainData handles POST /sync
+// This will be called by cronjob every minute
+func (h *SyncHandler) SyncBlockchainData(w http.ResponseWriter, r *http.Request) {
+	// Execute sync
+	err := h.syncService.SyncBlockchainData(r.Context())
+	if err != nil {
+		utils.RespondWithError(w, http.StatusInternalServerError, "Sync failed: "+err.Error())
+		return
+	}
+
+	utils.RespondWithJSON(w, http.StatusOK, map[string]interface{}{
+		"message": "Blockchain sync completed successfully",
+		"status":  "success",
+	})
+}
+
+// GetSyncStatus handles GET /sync/status
+// Returns current sync status for monitoring
+func (h *SyncHandler) GetSyncStatus(w http.ResponseWriter, r *http.Request) {
+	status, err := h.syncService.GetSyncStatus(r.Context())
+	if err != nil {
+		utils.RespondWithError(w, http.StatusInternalServerError, "Failed to get sync status: "+err.Error())
+		return
+	}
+
+	utils.RespondWithJSON(w, http.StatusOK, status)
+}
