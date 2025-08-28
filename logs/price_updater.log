@@ -1,5 +1,0 @@
-# command-line-arguments
-./price_updater.go:132:4: undefined: BlockchainName
-./price_updater.go:143:6: undefined: BlockchainName
-./price_updater.go:191:8: undefined: CleanupOldPrices
-./price_updater.go:211:38: undefined: HyperliquidAPIURL
