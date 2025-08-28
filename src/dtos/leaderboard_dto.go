@@ -20,6 +20,17 @@ type LeaderboardResponse struct {
 	Timeframe  string          `json:"timeframe"`
 	Rankings   []TraderRanking `json:"rankings"`
 	Pagination PaginationInfo  `json:"pagination"`
+	SyncInfo   SyncInfo        `json:"sync_info"`
+}
+
+// SyncInfo provides information about data freshness and next update
+type SyncInfo struct {
+	LastSyncTime    time.Time `json:"last_sync_time"`    // When data was last updated
+	NextSyncTime    time.Time `json:"next_sync_time"`    // When next update is expected
+	SecondsToNext   int       `json:"seconds_to_next"`   // Countdown to next sync
+	SyncInProgress  bool      `json:"sync_in_progress"`  // Whether sync is currently running
+	LastSyncedBlock int64     `json:"last_synced_block"` // Last processed block
+	CurrentBlock    int64     `json:"current_block"`     // Latest blockchain block
 }
 
 // TraderRanking represents a trader's position in leaderboard

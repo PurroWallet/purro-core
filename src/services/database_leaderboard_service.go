@@ -150,10 +150,54 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 		HasPrev:    req.Page > 1,
 	}
 
+	// Get sync info for countdown timer
+	syncInfo, err := s.getSyncInfo()
+	if err != nil {
+		// If sync info fails, use default values
+		syncInfo = dtos.SyncInfo{
+			LastSyncTime:    time.Now().Add(-1 * time.Minute),
+			NextSyncTime:    time.Now().Add(1 * time.Minute),
+			SecondsToNext:   60,
+			SyncInProgress:  false,
+			LastSyncedBlock: 0,
+			CurrentBlock:    0,
+		}
+	}
+
 	return &dtos.LeaderboardResponse{
 		Timeframe:  req.Timeframe,
 		Rankings:   rankings,
 		Pagination: pagination,
+		SyncInfo:   syncInfo,
+	}, nil
+}
+
+// getSyncInfo retrieves sync status and calculates next sync countdown
+func (s *DatabaseLeaderboardService) getSyncInfo() (dtos.SyncInfo, error) {
+	var syncStatus models.SyncStatus
+	err := s.db.First(&syncStatus).Error
+	if err != nil {
+		return dtos.SyncInfo{}, fmt.Errorf("failed to get sync status: %w", err)
+	}
+
+	now := time.Now()
+	// Assume cronjob runs every minute
+	nextSyncTime := syncStatus.LastSyncTime.Add(1 * time.Minute)
+	secondsToNext := int(nextSyncTime.Sub(now).Seconds())
+
+	// If next sync is overdue, set to 0
+	if secondsToNext < 0 {
+		secondsToNext = 0
+		nextSyncTime = now
+	}
+
+	return dtos.SyncInfo{
+		LastSyncTime:    syncStatus.LastSyncTime,
+		NextSyncTime:    nextSyncTime,
+		SecondsToNext:   secondsToNext,
+		SyncInProgress:  syncStatus.SyncInProgress,
+		LastSyncedBlock: syncStatus.LastSyncedBlock,
+		CurrentBlock:    syncStatus.CurrentBlock,
 	}, nil
 }
 
