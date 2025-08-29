@@ -228,13 +228,13 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 
 	// Get aggregated user data
 	type UserDetailData struct {
-		TotalPoints       int     `gorm:"column:total_points"`
 		TotalVolumeUSD    float64 `gorm:"column:total_volume_usd"`
 		TotalTransactions int     `gorm:"column:total_transactions"`
 		TotalUniqueTokens int     `gorm:"column:total_unique_tokens"`
 		VolumePoints      int     `gorm:"column:volume_points"`
 		TransactionPoints int     `gorm:"column:transaction_points"`
 		TokenPoints       int     `gorm:"column:token_points"`
+		TotalPoints       int     `gorm:"column:total_points"`
 	}
 
 	var userDetail UserDetailData
@@ -242,12 +242,17 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 	// Query from user_trading_activities for better performance
 	err := s.db.Table("user_trading_activities").
 		Select(`
-			SUM(total_volume_usd) as total_volume_usd,
-			SUM(transaction_count) as total_transactions,
-			MAX(unique_tokens) as total_unique_tokens
+			COALESCE(SUM(total_volume_usd), 0) as total_volume_usd,
+			COALESCE(SUM(transaction_count), 0) as total_transactions,
+			COALESCE(MAX(unique_tokens), 0) as total_unique_tokens,
+			COALESCE(SUM(volume_points), 0) as volume_points,
+			COALESCE(SUM(transaction_points), 0) as transaction_points,
+			COALESCE(SUM(token_points), 0) as token_points,
+			COALESCE(SUM(points), 0) as total_points
 		`).
 		Where("address = ? AND hour >= ?", address, startDate).
-		First(&userDetail).Error
+		Group("address").
+		Take(&userDetail).Error
 
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
