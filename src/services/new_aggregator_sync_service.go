@@ -79,7 +79,7 @@ func (s *NewAggregatorSyncService) SyncAggregatorData(ctx context.Context) error
 	// Step 3: Get latest block number
 	latestBlock, err := s.etherscanAPI.GetLatestBlockNumber()
 	if err != nil {
-		errorMsg := fmt.Sprintf("Failed to get latest block: %v", err)
+		errorMsg := fmt.Sprintf("Failed to getk latest block: %v", err)
 		s.db.Model(&syncStatus).Update("error_message", errorMsg)
 		return fmt.Errorf("%s", errorMsg)
 	}
@@ -102,31 +102,39 @@ func (s *NewAggregatorSyncService) SyncAggregatorData(ctx context.Context) error
 
 	// Step 5: Get internal transactions to fee recipient
 	internalTxs, err := s.etherscanAPI.GetInternalTransactions(constants.FEE_RECIPIENT, fromBlock, toBlock)
+	var swapsDetected int
+	var errorMsg string
+	
 	if err != nil {
-		errorMsg := fmt.Sprintf("Failed to get internal transactions: %v", err)
-		s.db.Model(&syncStatus).Update("error_message", errorMsg)
-		return fmt.Errorf("%s", errorMsg)
-	}
+		// Skip processing but continue to update sync status
+		errorMsg = fmt.Sprintf("Failed to get internal transactions: %v", err)
+		fmt.Printf("⚠️ %s - skipping this range and continuing...\n", errorMsg)
+		swapsDetected = 0
+	} else {
+		fmt.Printf("📊 Found %d internal transactions to fee recipient\n", len(internalTxs.Result))
+		
+		// Step 6: Process internal transactions to find valid fee payments
+		swapsDetected = s.processInternalTransactions(internalTxs.Result)
 
-	fmt.Printf("📊 Found %d internal transactions to fee recipient\n", len(internalTxs.Result))
-
-	// Step 6: Process internal transactions to find valid fee payments
-	swapsDetected := s.processInternalTransactions(internalTxs.Result)
-
-	// Step 7: Update user trading activities
-	err = s.updateUserTradingActivities()
-	if err != nil {
-		errorMsg := fmt.Sprintf("Failed to update user activities: %v", err)
-		s.db.Model(&syncStatus).Update("error_message", errorMsg)
-		return fmt.Errorf("%s", errorMsg)
+		// Step 7: Update user trading activities
+		err = s.updateUserTradingActivities()
+		if err != nil {
+			errorMsg = fmt.Sprintf("Failed to update user activities: %v", err)
+			fmt.Printf("⚠️ %s - but continuing...\n", errorMsg)
+		}
 	}
 
 	// Step 8: Update sync status
+	transfersFound := 0
+	if internalTxs != nil {
+		transfersFound = len(internalTxs.Result)
+	}
+	
 	s.db.Model(&syncStatus).Updates(map[string]interface{}{
 		"last_synced_block": toBlock,
-		"transfers_found":   len(internalTxs.Result),
+		"transfers_found":   transfersFound,
 		"swaps_detected":    swapsDetected,
-		"error_message":     "",
+		"error_message":     errorMsg,
 	})
 
 	return nil
