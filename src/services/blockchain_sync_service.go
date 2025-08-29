@@ -17,15 +17,17 @@ import (
 
 // BlockchainSyncService handles syncing blockchain data to database
 type BlockchainSyncService struct {
-	etherscanAPI *api.EtherscanAPI
-	db           *gorm.DB
+	etherscanAPI     *api.EtherscanAPI
+	geckoTerminalAPI *api.GeckoTerminalAPI
+	db               *gorm.DB
 }
 
 // NewBlockchainSyncService creates a new BlockchainSyncService
 func NewBlockchainSyncService(etherscanAPI *api.EtherscanAPI) *BlockchainSyncService {
 	return &BlockchainSyncService{
-		etherscanAPI: etherscanAPI,
-		db:           database.GetDB(),
+		etherscanAPI:     etherscanAPI,
+		geckoTerminalAPI: api.NewGeckoTerminalAPI(),
+		db:               database.GetDB(),
 	}
 }
 
@@ -233,36 +235,34 @@ func (s *BlockchainSyncService) detectSwapFromTransfers(transfers []dtos.TokenTr
 	return nil
 }
 
-// estimateVolumeUSD estimates USD volume (simplified calculation)
+// estimateVolumeUSD estimates USD volume using GeckoTerminal API
 func (s *BlockchainSyncService) estimateVolumeUSD(tokenIn, tokenOut *dtos.TokenTransferEvent) float64 {
-	// Simplified volume estimation based on well-known tokens
-	// In production, you'd use a price oracle or CoinGecko API
+	// Parse token amounts
+	amountIn := s.parseTokenAmount(tokenIn.Value)
+	amountOut := s.parseTokenAmount(tokenOut.Value)
 
-	// Check if either token is a stablecoin (USDT, USDC, DAI)
-	stablecoins := map[string]bool{
-		"USDT": true,
-		"USDC": true,
-		"DAI":  true,
-		"BUSD": true,
+	// Get token prices from GeckoTerminal
+	priceIn := s.geckoTerminalAPI.GetTokenPriceWithFallback(tokenIn.ContractAddress)
+	priceOut := s.geckoTerminalAPI.GetTokenPriceWithFallback(tokenOut.ContractAddress)
+
+	// Calculate USD values
+	valueIn := amountIn * priceIn
+	valueOut := amountOut * priceOut
+
+	// Use the larger of the two values (more conservative estimate)
+	if valueIn > valueOut {
+		return valueIn
 	}
+	return valueOut
+}
 
-	if stablecoins[tokenIn.TokenSymbol] {
-		// If input is stablecoin, parse amount
-		if amount, err := strconv.ParseFloat(tokenIn.Value, 64); err == nil {
-			return amount / 1e18 // Assume 18 decimals
-		}
+// parseTokenAmount converts token amount string to float (handles decimals)
+func (s *BlockchainSyncService) parseTokenAmount(value string) float64 {
+	if amount, err := strconv.ParseFloat(value, 64); err == nil {
+		// Assume 18 decimals for most ERC-20 tokens
+		return amount / 1e18
 	}
-
-	if stablecoins[tokenOut.TokenSymbol] {
-		// If output is stablecoin, parse amount
-		if amount, err := strconv.ParseFloat(tokenOut.Value, 64); err == nil {
-			return amount / 1e18 // Assume 18 decimals
-		}
-	}
-
-	// For other tokens, use rough estimation
-	// This should be replaced with actual price data
-	return 100.0 // Placeholder volume
+	return 0.0
 }
 
 // updateUserTradingActivities aggregates swap data into hourly user activities
