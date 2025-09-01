@@ -59,9 +59,15 @@ func main() {
 	// Create router
 	r := mux.NewRouter()
 
-	// Register routes
+	// Create API v1 subrouter with /api/v1 prefix
+	apiV1 := r.PathPrefix("/api/v1").Subrouter()
+
+	// Register routes to API v1 subrouter
+	syncHandler.RegisterRoutes(apiV1)
+	leaderboardHandler.RegisterRoutes(apiV1)
+
+	// Also register routes to root for backward compatibility
 	syncHandler.RegisterRoutes(r)
-	leaderboardHandler.RegisterRoutes(r)
 
 	// Add swagger endpoint
 	r.PathPrefix("/swagger/").Handler(httpSwagger.WrapHandler)
@@ -72,10 +78,27 @@ func main() {
 		w.Write([]byte("OK"))
 	})
 
+	// Create a router with middleware
+	routerWithMiddleware := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		// Add CORS headers
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+		// Handle preflight requests
+		if req.Method == "OPTIONS" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+
+		// Continue with the request
+		r.ServeHTTP(w, req)
+	})
+
 	// Create server
 	server := &http.Server{
 		Addr:         ":8080",
-		Handler:      r, // Use the router we just created
+		Handler:      routerWithMiddleware, // Use the router with middleware
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
