@@ -2,6 +2,17 @@ package constants
 
 import "strings"
 
+// New aggregator configuration for sync logic
+const (
+	AGGREGATOR_ADDRESS = "0x744489Ee3d540777A66f2cf297479745e0852f7A"
+	AGGREGATOR_NAME    = "LiquidSwap"
+	FEE_RECIPIENT      = "0x490BF4E4425092382612aE7f88D5D98b5029C1aF"
+	SYNC_START_BLOCK   = 11100330
+
+	// ERC20 Transfer event signature: Transfer(address,address,uint256)
+	ERC20_TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+)
+
 // DEXRouter represents a DEX router configuration
 type DEXRouter struct {
 	Name    string

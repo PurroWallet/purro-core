@@ -37,11 +37,11 @@ func main() {
 	etherscanAPI := api.NewEtherscanAPI("Z5WQGAAF4NZVUNPVVRKJ5IJHFDYP6S1ZB3")
 
 	// Create services
-	blockchainSyncService := service.NewBlockchainSyncService(etherscanAPI)
+	newAggregatorSyncService := service.NewNewAggregatorSyncService(etherscanAPI)
 	databaseLeaderboardService := service.NewDatabaseLeaderboardService()
 
 	// Create handlers
-	syncHandler := handler.NewSyncHandler(blockchainSyncService)
+	syncHandler := handler.NewSyncHandler(newAggregatorSyncService)
 	leaderboardHandler := handler.NewLeaderboardHandler(databaseLeaderboardService)
 
 	// Create router

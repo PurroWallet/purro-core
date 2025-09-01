@@ -62,6 +62,12 @@ type SwapTransaction struct {
 	AmountOut string  `gorm:"type:varchar(100)" json:"amount_out"`  // Output amount (raw)
 	VolumeUSD float64 `gorm:"type:decimal(20,8)" json:"volume_usd"` // USD value
 
+	// Decimal amounts and prices at transaction time
+	AmountInDecimal  float64 `gorm:"type:decimal(20,8)" json:"amount_in_decimal"`  // Input amount (decimal)
+	AmountOutDecimal float64 `gorm:"type:decimal(20,8)" json:"amount_out_decimal"` // Output amount (decimal)
+	FromTokenPrice   float64 `gorm:"type:decimal(20,8)" json:"from_token_price"`   // FROM token price at transaction time
+	ToTokenPrice     float64 `gorm:"type:decimal(20,8)" json:"to_token_price"`     // TO token price at transaction time
+
 	// DEX information
 	DEXRouter string `gorm:"type:varchar(42)" json:"dex_router"` // DEX router address
 	DEXName   string `gorm:"type:varchar(50)" json:"dex_name"`   // DEX name

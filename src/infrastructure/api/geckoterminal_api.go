@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -36,9 +37,96 @@ type TokenPriceResponse struct {
 	} `json:"data"`
 }
 
+// TokenInfoResponse represents GeckoTerminal token info response
+type TokenInfoResponse struct {
+	Data []struct {
+		ID         string `json:"id"`
+		Type       string `json:"type"`
+		Attributes struct {
+			Address  string `json:"address"`
+			Name     string `json:"name"`
+			Symbol   string `json:"symbol"`
+			Decimals int    `json:"decimals"`
+			PriceUSD string `json:"price_usd"`
+		} `json:"attributes"`
+	} `json:"data"`
+}
+
+// TokenInfo contains basic token information
+type TokenInfo struct {
+	Address  string
+	Name     string
+	Symbol   string
+	Decimals int
+	PriceUSD float64
+}
+
 // GetTokenPrice gets current USD price for a token by contract address
 func (g *GeckoTerminalAPI) GetTokenPrice(contractAddress string) (float64, error) {
 	return g.GetTokenPriceOnNetwork("hyperevm", contractAddress)
+}
+
+// GetTokensInfo gets token information for multiple addresses (up to 30)
+func (g *GeckoTerminalAPI) GetTokensInfo(contractAddresses []string) (map[string]*TokenInfo, error) {
+	if len(contractAddresses) == 0 {
+		return make(map[string]*TokenInfo), nil
+	}
+
+	// Limit to 30 addresses as per API spec
+	if len(contractAddresses) > 30 {
+		contractAddresses = contractAddresses[:30]
+	}
+
+	// Normalize addresses and join with commas
+	normalizedAddresses := make([]string, len(contractAddresses))
+	for i, addr := range contractAddresses {
+		normalizedAddresses[i] = strings.ToLower(addr)
+	}
+	addressesParam := strings.Join(normalizedAddresses, ",")
+
+	// GeckoTerminal API endpoint: GET /networks/{network}/tokens/multi/{addresses}
+	url := fmt.Sprintf("%s/networks/hyperevm/tokens/multi/%s", g.baseURL, addressesParam)
+
+	resp, err := g.httpClient.Get(url)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch tokens info: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("API error: %s", string(body))
+	}
+
+	var tokenResponse TokenInfoResponse
+	if err := json.Unmarshal(body, &tokenResponse); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+
+	// Convert response to map
+	result := make(map[string]*TokenInfo)
+	for _, token := range tokenResponse.Data {
+		priceUSD := 0.0
+		if token.Attributes.PriceUSD != "" {
+			if price, err := strconv.ParseFloat(token.Attributes.PriceUSD, 64); err == nil {
+				priceUSD = price
+			}
+		}
+
+		result[strings.ToLower(token.Attributes.Address)] = &TokenInfo{
+			Address:  strings.ToLower(token.Attributes.Address),
+			Name:     token.Attributes.Name,
+			Symbol:   token.Attributes.Symbol,
+			Decimals: token.Attributes.Decimals,
+			PriceUSD: priceUSD,
+		}
+	}
+
+	return result, nil
 }
 
 // GetTokenPriceOnNetwork gets current USD price for a token by contract address on specific network
