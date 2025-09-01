@@ -1,0 +1,430 @@
+{
+    "swagger": "2.0",
+    "info": {
+        "description": "API for trading leaderboard, blockchain synchronization, and trader analytics",
+        "title": "Purro Trading Aggregator API",
+        "termsOfService": "http://swagger.io/terms/",
+        "contact": {
+            "name": "Purro Wallet Team"
+        },
+        "version": "1.0"
+    },
+    "host": "localhost:8080",
+    "basePath": "/",
+    "paths": {
+        "/api/v1/leaderboard": {
+            "get": {
+                "description": "Returns trading leaderboard with rankings, pagination, and sync information",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "leaderboard"
+                ],
+                "summary": "Get trading leaderboard",
+                "parameters": [
+                    {
+                        "enum": [
+                            "24h",
+                            "7d"
+                        ],
+                        "type": "string",
+                        "default": "24h",
+                        "description": "Time period for leaderboard data",
+                        "name": "timeframe",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Page number for pagination",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 50,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 10,
+                        "description": "Number of records per page",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "number",
+                        "description": "Filter by minimum volume in USD",
+                        "name": "min_volume",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Filter by minimum number of transactions",
+                        "name": "min_transactions",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Leaderboard retrieved successfully",
+                        "schema": {
+                            "$ref": "#/definitions/dtos.LeaderboardResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request parameters",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Failed to get leaderboard",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/leaderboard/trader/{address}": {
+            "get": {
+                "description": "Returns detailed information about a specific trader including point breakdown and recent activity",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "leaderboard"
+                ],
+                "summary": "Get trader details",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "address",
+                        "description": "Trader's wallet address",
+                        "name": "address",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "24h",
+                            "7d"
+                        ],
+                        "type": "string",
+                        "default": "24h",
+                        "description": "Time period for trader data",
+                        "name": "timeframe",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Trader details retrieved successfully",
+                        "schema": {
+                            "$ref": "#/definitions/dtos.TraderDetailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid address format",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Failed to get trader details",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/sync": {
+            "post": {
+                "description": "Triggers blockchain data synchronization (used by cronjob)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sync"
+                ],
+                "summary": "Sync blockchain data",
+                "responses": {
+                    "200": {
+                        "description": "Sync completed successfully",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "500": {
+                        "description": "Sync failed",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/sync/status": {
+            "get": {
+                "description": "Returns current blockchain synchronization status for monitoring",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sync"
+                ],
+                "summary": "Get sync status",
+                "responses": {
+                    "200": {
+                        "description": "Sync status retrieved successfully",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "500": {
+                        "description": "Failed to get sync status",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "definitions": {
+        "dtos.LeaderboardResponse": {
+            "type": "object",
+            "properties": {
+                "pagination": {
+                    "$ref": "#/definitions/dtos.PaginationInfo"
+                },
+                "rankings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtos.TraderRanking"
+                    }
+                },
+                "sync_info": {
+                    "$ref": "#/definitions/dtos.SyncInfo"
+                },
+                "timeframe": {
+                    "type": "string"
+                }
+            }
+        },
+        "dtos.PaginationInfo": {
+            "type": "object",
+            "properties": {
+                "has_next": {
+                    "description": "Whether there are more pages",
+                    "type": "boolean"
+                },
+                "has_prev": {
+                    "description": "Whether there are previous pages",
+                    "type": "boolean"
+                },
+                "limit": {
+                    "description": "Records per page",
+                    "type": "integer"
+                },
+                "page": {
+                    "description": "Current page number",
+                    "type": "integer"
+                },
+                "total_pages": {
+                    "description": "Total number of pages",
+                    "type": "integer"
+                }
+            }
+        },
+        "dtos.PointBreakdown": {
+            "type": "object",
+            "properties": {
+                "from_transactions": {
+                    "description": "Points from transaction count",
+                    "type": "integer"
+                },
+                "from_unique_tokens": {
+                    "description": "Points from unique tokens",
+                    "type": "integer"
+                },
+                "from_volume": {
+                    "description": "Points from volume",
+                    "type": "integer"
+                },
+                "total": {
+                    "description": "Total points",
+                    "type": "integer"
+                }
+            }
+        },
+        "dtos.SwapTransactionDTO": {
+            "type": "object",
+            "properties": {
+                "amount_in": {
+                    "type": "string"
+                },
+                "amount_out": {
+                    "type": "string"
+                },
+                "block_number": {
+                    "type": "integer"
+                },
+                "dex_address": {
+                    "type": "string"
+                },
+                "dex_name": {
+                    "type": "string"
+                },
+                "hash": {
+                    "type": "string"
+                },
+                "timestamp": {
+                    "type": "string"
+                },
+                "token_in_address": {
+                    "type": "string"
+                },
+                "token_in_symbol": {
+                    "type": "string"
+                },
+                "token_out_address": {
+                    "type": "string"
+                },
+                "token_out_symbol": {
+                    "type": "string"
+                },
+                "user_address": {
+                    "type": "string"
+                },
+                "volume_usd": {
+                    "type": "number"
+                }
+            }
+        },
+        "dtos.SyncInfo": {
+            "type": "object",
+            "properties": {
+                "current_block": {
+                    "description": "Latest blockchain block",
+                    "type": "integer"
+                },
+                "last_sync_time": {
+                    "description": "When data was last updated",
+                    "type": "string"
+                },
+                "last_synced_block": {
+                    "description": "Last processed block",
+                    "type": "integer"
+                },
+                "next_sync_time": {
+                    "description": "When next update is expected",
+                    "type": "string"
+                },
+                "seconds_to_next": {
+                    "description": "Countdown to next sync",
+                    "type": "integer"
+                },
+                "sync_in_progress": {
+                    "description": "Whether sync is currently running",
+                    "type": "boolean"
+                }
+            }
+        },
+        "dtos.TraderDetailResponse": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "description": "Changed from User to Address",
+                    "type": "string"
+                },
+                "point_breakdown": {
+                    "$ref": "#/definitions/dtos.PointBreakdown"
+                },
+                "points": {
+                    "type": "integer"
+                },
+                "rank": {
+                    "type": "integer"
+                },
+                "recent_activity": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtos.SwapTransactionDTO"
+                    }
+                },
+                "tokens": {
+                    "type": "integer"
+                },
+                "transactions": {
+                    "type": "integer"
+                },
+                "volume_usd": {
+                    "type": "number"
+                }
+            }
+        },
+        "dtos.TraderRanking": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "description": "Changed from User to Address",
+                    "type": "string"
+                },
+                "points": {
+                    "type": "integer"
+                },
+                "rank": {
+                    "type": "integer"
+                },
+                "rank_change": {
+                    "description": "+1 up, -1 down, 0 no change",
+                    "type": "integer"
+                },
+                "tokens": {
+                    "type": "integer"
+                },
+                "transactions": {
+                    "type": "integer"
+                },
+                "volume_usd": {
+                    "type": "number"
+                }
+            }
+        }
+    }
+}

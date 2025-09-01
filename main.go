@@ -10,12 +10,24 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
+	_ "github.com/purro-wallet/purro-core/docs"
 	"github.com/purro-wallet/purro-core/src/config"
 	handler "github.com/purro-wallet/purro-core/src/handlers"
 	"github.com/purro-wallet/purro-core/src/infrastructure/api"
 	"github.com/purro-wallet/purro-core/src/infrastructure/database"
 	service "github.com/purro-wallet/purro-core/src/services"
+	httpSwagger "github.com/swaggo/http-swagger"
 )
+
+// @title Purro Trading Aggregator API
+// @version 1.0
+// @description API for trading leaderboard, blockchain synchronization, and trader analytics
+// @termsOfService http://swagger.io/terms/
+
+// @contact.name Purro Wallet Team
+
+// @host localhost:8080
+// @BasePath /
 
 func main() {
 	// Load configuration from file
@@ -50,6 +62,15 @@ func main() {
 	// Register routes
 	syncHandler.RegisterRoutes(r)
 	leaderboardHandler.RegisterRoutes(r)
+
+	// Add swagger endpoint
+	r.PathPrefix("/swagger/").Handler(httpSwagger.WrapHandler)
+
+	// Health check
+	r.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("OK"))
+	})
 
 	// Create server
 	server := &http.Server{
