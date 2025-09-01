@@ -19,7 +19,7 @@ import (
 
 func main() {
 	// Load configuration from file
-	cfg, err := config.LoadConfig("src/config/app.ini")
+	cfg, err := config.LoadConfig("")
 	if err != nil {
 		log.Fatalf("Failed to load config: %v", err)
 	}
