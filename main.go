@@ -26,7 +26,7 @@ import (
 
 // @contact.name Purro Wallet Team
 
-// @host localhost:8080
+// @host
 // @BasePath /
 
 func main() {

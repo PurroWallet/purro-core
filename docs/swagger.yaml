@@ -137,7 +137,6 @@ definitions:
       volume_usd:
         type: number
     type: object
-host: localhost:8080
 info:
   contact:
     name: Purro Wallet Team
