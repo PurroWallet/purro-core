@@ -228,7 +228,7 @@ func (s *BlockchainSyncService) detectSwapFromTransfers(transfers []dtos.TokenTr
 			AmountIn:        tokenIn.Value,
 			AmountOut:       tokenOut.Value,
 			VolumeUSD:       s.estimateVolumeUSD(tokenIn, tokenOut),
-			Timestamp:       time.Unix(timestamp, 0),
+			Timestamp:       timestamp, // Use Unix timestamp directly
 		}
 	}
 
@@ -268,11 +268,14 @@ func (s *BlockchainSyncService) parseTokenAmount(value string) float64 {
 // updateUserTradingActivities aggregates swap data into hourly user activities
 func (s *BlockchainSyncService) updateUserTradingActivities() error {
 	// Find all unprocessed hours from swap_transactions
-	var unprocessedHours []time.Time
+	type HourData struct {
+		Hour int64 `gorm:"column:hour"`
+	}
+	var unprocessedHours []HourData
 	err := s.db.Raw(`
-		SELECT DISTINCT DATE_TRUNC('hour', timestamp) as hour
+		SELECT DISTINCT (timestamp - timestamp % 3600) as hour
 		FROM swap_transactions 
-		WHERE DATE_TRUNC('hour', timestamp) NOT IN (
+		WHERE (timestamp - timestamp % 3600) NOT IN (
 			SELECT DISTINCT hour FROM user_trading_activities
 		)
 		ORDER BY hour
@@ -290,10 +293,11 @@ func (s *BlockchainSyncService) updateUserTradingActivities() error {
 	fmt.Printf("📈 Processing %d unprocessed hours\n", len(unprocessedHours))
 
 	// Process each unprocessed hour
-	for _, hourToProcess := range unprocessedHours {
-		err := s.processHourlyData(hourToProcess)
+	for _, hourData := range unprocessedHours {
+		err := s.processHourlyData(hourData.Hour)
 		if err != nil {
-			return fmt.Errorf("failed to process hour %s: %w", hourToProcess.Format("2006-01-02 15:04"), err)
+			t := time.Unix(hourData.Hour, 0)
+			return fmt.Errorf("failed to process hour %s: %w", t.Format("2006-01-02 15:04"), err)
 		}
 	}
 
@@ -301,7 +305,7 @@ func (s *BlockchainSyncService) updateUserTradingActivities() error {
 }
 
 // processHourlyData processes trading data for a specific hour
-func (s *BlockchainSyncService) processHourlyData(hour time.Time) error {
+func (s *BlockchainSyncService) processHourlyData(hourTimestamp int64) error {
 	// Query this hour's swaps grouped by user
 	type UserHourlyStats struct {
 		UserAddress      string  `gorm:"column:user_address"`
@@ -318,17 +322,19 @@ func (s *BlockchainSyncService) processHourlyData(hour time.Time) error {
 			COALESCE(SUM(volume_usd), 0) as total_volume_usd,
 			COUNT(DISTINCT from_token) + COUNT(DISTINCT to_token) as unique_tokens
 		FROM swap_transactions 
-		WHERE DATE_TRUNC('hour', timestamp) = ?
+		WHERE timestamp >= ? AND timestamp < ?
 		GROUP BY user_address
-	`, hour).Scan(&userStats).Error
+	`, hourTimestamp, hourTimestamp+3600).Scan(&userStats).Error
 
 	if err != nil {
-		return fmt.Errorf("failed to query user stats for hour %s: %w", hour.Format("2006-01-02 15:04"), err)
+		t := time.Unix(hourTimestamp, 0)
+		return fmt.Errorf("failed to query user stats for hour %s: %w", t.Format("2006-01-02 15:04"), err)
 	}
 
 	// Update or create user trading activities
 	if len(userStats) > 0 {
-		fmt.Printf("� Processing hour %s: %d users found\n", hour.Format("2006-01-02 15:04"), len(userStats))
+		t := time.Unix(hourTimestamp, 0)
+		fmt.Printf("� Processing hour %s: %d users found\n", t.Format("2006-01-02 15:04"), len(userStats))
 	}
 
 	for _, stat := range userStats {
@@ -340,7 +346,7 @@ func (s *BlockchainSyncService) processHourlyData(hour time.Time) error {
 
 		activity := models.UserTradingActivity{
 			Address:           stat.UserAddress,
-			Hour:              hour,
+			Hour:              hourTimestamp,
 			TotalVolumeUSD:    stat.TotalVolumeUSD,
 			TransactionCount:  stat.TransactionCount,
 			UniqueTokens:      stat.UniqueTokens,

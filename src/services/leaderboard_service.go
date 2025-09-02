@@ -216,16 +216,16 @@ func (s *LeaderboardService) calculateTraderRanking(ctx context.Context, address
 }
 
 // GetTraderDetail gets detailed information for a specific trader
-func (s *LeaderboardService) GetTraderDetail(ctx context.Context, address string, timeframe string) (*dtos.TraderDetailResponse, error) {
+func (s *LeaderboardService) GetTraderDetail(ctx context.Context, address string, req *dtos.LeaderboardRequest) (*dtos.TraderDetailResponse, error) {
 	// Get swap volume data
-	req := &dtos.SwapVolumeRequest{
+	swapReq := &dtos.SwapVolumeRequest{
 		Address:   address,
-		Timeframe: timeframe,
+		Timeframe: req.Timeframe,
 		Page:      1,
 		Limit:     10, // Recent transactions for detail view
 	}
 
-	swapVolume, err := s.directSwapService.GetSwapVolumeDirect(ctx, req)
+	swapVolume, err := s.directSwapService.GetSwapVolumeDirect(ctx, swapReq)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get trader detail: %w", err)
 	}

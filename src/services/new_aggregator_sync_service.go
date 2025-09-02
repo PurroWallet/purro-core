@@ -104,7 +104,7 @@ func (s *NewAggregatorSyncService) SyncAggregatorData(ctx context.Context) error
 	internalTxs, err := s.etherscanAPI.GetInternalTransactions(constants.FEE_RECIPIENT, fromBlock, toBlock)
 	var swapsDetected int
 	var errorMsg string
-	
+
 	if err != nil {
 		// Skip processing but continue to update sync status
 		errorMsg = fmt.Sprintf("Failed to get internal transactions: %v", err)
@@ -112,7 +112,7 @@ func (s *NewAggregatorSyncService) SyncAggregatorData(ctx context.Context) error
 		swapsDetected = 0
 	} else {
 		fmt.Printf("📊 Found %d internal transactions to fee recipient\n", len(internalTxs.Result))
-		
+
 		// Step 6: Process internal transactions to find valid fee payments
 		swapsDetected = s.processInternalTransactions(internalTxs.Result)
 
@@ -129,7 +129,7 @@ func (s *NewAggregatorSyncService) SyncAggregatorData(ctx context.Context) error
 	if internalTxs != nil {
 		transfersFound = len(internalTxs.Result)
 	}
-	
+
 	s.db.Model(&syncStatus).Updates(map[string]interface{}{
 		"last_synced_block": toBlock,
 		"transfers_found":   transfersFound,
@@ -684,7 +684,7 @@ func (s *NewAggregatorSyncService) createSwapFromFeePayment(internalTx dtos.Inte
 		AmountIn:        tokenInfo.AmountIn,
 		AmountOut:       tokenInfo.AmountOut,
 		VolumeUSD:       s.calculateVolumeUSD(tokenInfo),
-		Timestamp:       time.Unix(timestamp, 0),
+		Timestamp:       timestamp, // Use Unix timestamp directly
 	}
 }
 
@@ -738,7 +738,9 @@ func (s *NewAggregatorSyncService) getTokenDecimalsWithFallback(tokenAddress, sy
 
 	if result.Error == nil && tokenInfo.Decimals > 0 {
 		// Check if cache is fresh (within 1 minute)
-		timeSinceUpdate := time.Since(tokenInfo.LastUpdated)
+		now := time.Now().UnixMilli()
+		timeSinceUpdate := time.Duration(now-tokenInfo.LastUpdated) * time.Millisecond
+
 		if timeSinceUpdate <= 1*time.Minute {
 			return tokenInfo.Decimals
 		}
@@ -777,11 +779,14 @@ func (s *NewAggregatorSyncService) parseTokenAmountWithDecimals(value string, de
 // updateUserTradingActivities aggregates swap data into hourly user activities
 func (s *NewAggregatorSyncService) updateUserTradingActivities() error {
 	// Find all unprocessed hours from swap_transactions
-	var unprocessedHours []time.Time
+	type HourData struct {
+		Hour int64 `gorm:"column:hour"`
+	}
+	var unprocessedHours []HourData
 	err := s.db.Raw(`
-		SELECT DISTINCT DATE_TRUNC('hour', timestamp) as hour
+		SELECT DISTINCT (timestamp - timestamp % 3600) as hour
 		FROM swap_transactions 
-		WHERE DATE_TRUNC('hour', timestamp) NOT IN (
+		WHERE (timestamp - timestamp % 3600) NOT IN (
 			SELECT DISTINCT hour FROM user_trading_activities
 		)
 		ORDER BY hour
@@ -796,10 +801,11 @@ func (s *NewAggregatorSyncService) updateUserTradingActivities() error {
 	}
 
 	// Process each unprocessed hour
-	for _, hourToProcess := range unprocessedHours {
-		err := s.processHourlyData(hourToProcess)
+	for _, hourData := range unprocessedHours {
+		err := s.processHourlyData(hourData.Hour)
 		if err != nil {
-			return fmt.Errorf("failed to process hour %s: %w", hourToProcess.Format("2006-01-02 15:04"), err)
+			t := time.Unix(hourData.Hour, 0)
+			return fmt.Errorf("failed to process hour %s: %w", t.Format("2006-01-02 15:04"), err)
 		}
 	}
 
@@ -807,7 +813,7 @@ func (s *NewAggregatorSyncService) updateUserTradingActivities() error {
 }
 
 // processHourlyData processes trading data for a specific hour
-func (s *NewAggregatorSyncService) processHourlyData(hour time.Time) error {
+func (s *NewAggregatorSyncService) processHourlyData(hourTimestamp int64) error {
 	// Query this hour's swaps grouped by user
 	type UserHourlyStats struct {
 		UserAddress      string  `gorm:"column:user_address"`
@@ -824,12 +830,13 @@ func (s *NewAggregatorSyncService) processHourlyData(hour time.Time) error {
 			COALESCE(SUM(volume_usd), 0) as total_volume_usd,
 			COUNT(DISTINCT from_token) + COUNT(DISTINCT to_token) as unique_tokens
 		FROM swap_transactions 
-		WHERE DATE_TRUNC('hour', timestamp) = ?
+		WHERE timestamp >= ? AND timestamp < ?
 		GROUP BY user_address
-	`, hour).Scan(&userStats).Error
+	`, hourTimestamp, hourTimestamp+3600).Scan(&userStats).Error
 
 	if err != nil {
-		return fmt.Errorf("failed to query user stats for hour %s: %w", hour.Format("2006-01-02 15:04"), err)
+		t := time.Unix(hourTimestamp, 0)
+		return fmt.Errorf("failed to query user stats for hour %s: %w", t.Format("2006-01-02 15:04"), err)
 	}
 
 	for _, stat := range userStats {
@@ -841,7 +848,7 @@ func (s *NewAggregatorSyncService) processHourlyData(hour time.Time) error {
 
 		activity := models.UserTradingActivity{
 			Address:           stat.UserAddress,
-			Hour:              hour,
+			Hour:              hourTimestamp,
 			TotalVolumeUSD:    stat.TotalVolumeUSD,
 			TransactionCount:  stat.TransactionCount,
 			UniqueTokens:      stat.UniqueTokens,
@@ -900,7 +907,7 @@ func (s *NewAggregatorSyncService) createDatabaseSwap(swap *dtos.SwapTransaction
 		UserAddress:      swap.UserAddress,
 		TxHash:           swap.Hash,
 		BlockNumber:      swap.BlockNumber,
-		Timestamp:        swap.Timestamp,
+		Timestamp:        swap.Timestamp, // Already a Unix timestamp
 		FromToken:        tokenInfo.FromToken,
 		ToToken:          tokenInfo.ToToken,
 		FromSymbol:       tokenInfo.FromSymbol,
@@ -924,7 +931,10 @@ func (s *NewAggregatorSyncService) getTokenPrice(tokenAddress string) float64 {
 
 	// Check if token exists and is fresh (updated within 1 minute)
 	if result.Error == nil {
-		timeSinceUpdate := time.Since(tokenInfo.LastUpdated)
+		// Convert Unix timestamp (milliseconds) to time.Duration for freshness check
+		now := time.Now().UnixMilli()
+		timeSinceUpdate := time.Duration(now-tokenInfo.LastUpdated) * time.Millisecond
+
 		if timeSinceUpdate <= 1*time.Minute {
 			// Cache is fresh, use cached price
 			return tokenInfo.PriceUSD

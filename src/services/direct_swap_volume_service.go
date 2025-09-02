@@ -6,7 +6,6 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/purro-wallet/purro-core/src/constants"
 	"github.com/purro-wallet/purro-core/src/dtos"
@@ -204,7 +203,7 @@ func (s *DirectSwapVolumeService) detectSwapFromTransfers(transfers []dtos.Token
 			AmountIn:        tokenIn.Value,
 			AmountOut:       tokenOut.Value,
 			VolumeUSD:       s.estimateVolumeUSD(tokenIn, tokenOut),
-			Timestamp:       time.Unix(timestamp, 0),
+			Timestamp:       timestamp, // Use Unix timestamp directly
 		}
 	}
 

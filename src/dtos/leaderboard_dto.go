@@ -1,7 +1,5 @@
 package dtos
 
-import "time"
-
 // ====================
 // Leaderboard API DTOs
 // ====================
@@ -13,6 +11,8 @@ type LeaderboardRequest struct {
 	Limit           int     `json:"limit"`                      // Records per page (default: 10, max: 50)
 	MinVolume       float64 `json:"min_volume,omitempty"`       // Filter by minimum volume
 	MinTransactions int     `json:"min_transactions,omitempty"` // Filter by minimum transactions
+	StartTimestamp  int64   `json:"start_timestamp,omitempty"`  // Filter by start timestamp (Unix epoch)
+	EndTimestamp    int64   `json:"end_timestamp,omitempty"`    // Filter by end timestamp (Unix epoch)
 }
 
 // LeaderboardResponse represents the complete leaderboard response
@@ -25,12 +25,12 @@ type LeaderboardResponse struct {
 
 // SyncInfo provides information about data freshness and next update
 type SyncInfo struct {
-	LastSyncTime    time.Time `json:"last_sync_time"`    // When data was last updated
-	NextSyncTime    time.Time `json:"next_sync_time"`    // When next update is expected
-	SecondsToNext   int       `json:"seconds_to_next"`   // Countdown to next sync
-	SyncInProgress  bool      `json:"sync_in_progress"`  // Whether sync is currently running
-	LastSyncedBlock int64     `json:"last_synced_block"` // Last processed block
-	CurrentBlock    int64     `json:"current_block"`     // Latest blockchain block
+	LastSyncTime    int64 `json:"last_sync_time"`    // When data was last updated (Unix timestamp)
+	NextSyncTime    int64 `json:"next_sync_time"`    // When next update is expected (Unix timestamp)
+	SecondsToNext   int   `json:"seconds_to_next"`   // Countdown to next sync
+	SyncInProgress  bool  `json:"sync_in_progress"`  // Whether sync is currently running
+	LastSyncedBlock int64 `json:"last_synced_block"` // Last processed block
+	CurrentBlock    int64 `json:"current_block"`     // Latest blockchain block
 }
 
 // TraderRanking represents a trader's position in leaderboard
@@ -82,9 +82,9 @@ type PaginationInfo struct {
 
 // AddressActivity tracks activity metrics for an address
 type AddressActivity struct {
-	Address       string    `json:"address"`
-	TransferCount int       `json:"transfer_count"`
-	VolumeUSD     float64   `json:"volume_usd"`
-	UniqueTokens  int       `json:"unique_tokens"`
-	LastActivity  time.Time `json:"last_activity"`
+	Address       string  `json:"address"`
+	TransferCount int     `json:"transfer_count"`
+	VolumeUSD     float64 `json:"volume_usd"`
+	UniqueTokens  int     `json:"unique_tokens"`
+	LastActivity  int64   `json:"last_activity"` // Unix timestamp
 }

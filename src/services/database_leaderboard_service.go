@@ -44,23 +44,38 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 	}
 
 	// Calculate date range
-	var startDate time.Time
-	now := time.Now()
-	switch req.Timeframe {
-	case "1h":
-		startDate = now.Add(-1 * time.Hour) // Exactly 1 hour ago
-	case "12h":
-		startDate = now.Add(-12 * time.Hour) // Exactly 12 hours ago
-	case "24h":
-		startDate = now.Add(-24 * time.Hour) // Exactly 24 hours ago
-	case "7d":
-		startDate = now.Add(-7 * 24 * time.Hour) // Exactly 7 days ago
-	default:
-		startDate = now.Add(-24 * time.Hour) // Default to 24h
+	var startTimestamp int64
+	endTimestamp := time.Now().Unix()
+
+	// If timestamp filters are provided, use them
+	if req.StartTimestamp > 0 {
+		startTimestamp = req.StartTimestamp
+	} else {
+		// Default timeframe-based calculation
+		now := time.Now().Unix()
+		switch req.Timeframe {
+		case "1h":
+			startTimestamp = now - (60 * 60) // 1 hour ago in seconds
+		case "12h":
+			startTimestamp = now - (12 * 60 * 60) // 12 hours ago in seconds
+		case "24h":
+			startTimestamp = now - (24 * 60 * 60) // 24 hours ago in seconds
+		case "7d":
+			startTimestamp = now - (7 * 24 * 60 * 60) // 7 days ago in seconds
+		default:
+			startTimestamp = now - (24 * 60 * 60) // Default to 24h
+		}
 	}
 
-	fmt.Printf("📊 Getting leaderboard for %s (from %s to %s)\n", req.Timeframe,
-		startDate.Format("2006-01-02 15:04:05"), now.Format("2006-01-02 15:04:05"))
+	// If end time is provided, use it
+	if req.EndTimestamp > 0 {
+		endTimestamp = req.EndTimestamp
+	}
+
+	startDate := time.Unix(startTimestamp, 0)
+	endDate := time.Unix(endTimestamp, 0)
+	fmt.Printf("📊 Getting leaderboard for period %s to %s\n",
+		startDate.Format("2006-01-02 15:04:05"), endDate.Format("2006-01-02 15:04:05"))
 
 	// Query aggregated data from database
 	type UserRankingData struct {
@@ -79,7 +94,7 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 			SUM(transaction_count) as total_transactions,
 			MAX(unique_tokens) as total_unique_tokens
 		`).
-		Where("hour >= ?", startDate).
+		Where("hour >= ? AND hour <= ?", startTimestamp, endTimestamp).
 		Group("address")
 
 	// Apply filters (need to use HAVING because we use aggregation)
@@ -155,8 +170,8 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 	if err != nil {
 		// If sync info fails, use default values
 		syncInfo = dtos.SyncInfo{
-			LastSyncTime:    time.Now().Add(-1 * time.Minute),
-			NextSyncTime:    time.Now().Add(1 * time.Minute),
+			LastSyncTime:    time.Now().Add(-1 * time.Minute).Unix(),
+			NextSyncTime:    time.Now().Add(1 * time.Minute).Unix(),
 			SecondsToNext:   60,
 			SyncInProgress:  false,
 			LastSyncedBlock: 0,
@@ -180,10 +195,11 @@ func (s *DatabaseLeaderboardService) getSyncInfo() (dtos.SyncInfo, error) {
 		return dtos.SyncInfo{}, fmt.Errorf("failed to get sync status: %w", err)
 	}
 
-	now := time.Now()
-	// Assume cronjob runs every minute
-	nextSyncTime := syncStatus.LastSyncTime.Add(1 * time.Minute)
-	secondsToNext := int(nextSyncTime.Sub(now).Seconds())
+	now := time.Now().Unix()
+	// LastSyncTime is now stored as Unix timestamp
+	lastSyncTime := syncStatus.LastSyncTime
+	nextSyncTime := lastSyncTime + 60 // Add 60 seconds (1 minute)
+	secondsToNext := int(nextSyncTime - now)
 
 	// If next sync is overdue, set to 0
 	if secondsToNext < 0 {
@@ -192,7 +208,7 @@ func (s *DatabaseLeaderboardService) getSyncInfo() (dtos.SyncInfo, error) {
 	}
 
 	return dtos.SyncInfo{
-		LastSyncTime:    syncStatus.LastSyncTime,
+		LastSyncTime:    lastSyncTime,
 		NextSyncTime:    nextSyncTime,
 		SecondsToNext:   secondsToNext,
 		SyncInProgress:  syncStatus.SyncInProgress,
@@ -202,29 +218,45 @@ func (s *DatabaseLeaderboardService) getSyncInfo() (dtos.SyncInfo, error) {
 }
 
 // GetTraderDetail gets detailed information for a specific trader from database
-func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, address string, timeframe string) (*dtos.TraderDetailResponse, error) {
+func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, address string, req *dtos.LeaderboardRequest) (*dtos.TraderDetailResponse, error) {
 	// Validate timeframe
-	if timeframe != "1h" && timeframe != "12h" && timeframe != "24h" && timeframe != "7d" {
-		timeframe = "24h"
+	if req.Timeframe != "1h" && req.Timeframe != "12h" && req.Timeframe != "24h" && req.Timeframe != "7d" {
+		req.Timeframe = "24h"
 	}
 
 	// Calculate date range
-	var startDate time.Time
-	now := time.Now()
-	switch timeframe {
-	case "1h":
-		startDate = now.Add(-1 * time.Hour) // Exactly 1 hour ago
-	case "12h":
-		startDate = now.Add(-12 * time.Hour) // Exactly 12 hours ago
-	case "24h":
-		startDate = now.Add(-24 * time.Hour) // Exactly 24 hours ago
-	case "7d":
-		startDate = now.Add(-7 * 24 * time.Hour) // Exactly 7 days ago
-	default:
-		startDate = now.Add(-24 * time.Hour) // Default to 24h
+	var startTimestamp int64
+	endTimestamp := time.Now().Unix()
+
+	// If timestamp filters are provided, use them
+	if req.StartTimestamp > 0 {
+		startTimestamp = req.StartTimestamp
+	} else {
+		// Default timeframe-based calculation
+		now := time.Now().Unix()
+		switch req.Timeframe {
+		case "1h":
+			startTimestamp = now - (60 * 60) // 1 hour ago in seconds
+		case "12h":
+			startTimestamp = now - (12 * 60 * 60) // 12 hours ago in seconds
+		case "24h":
+			startTimestamp = now - (24 * 60 * 60) // 24 hours ago in seconds
+		case "7d":
+			startTimestamp = now - (7 * 24 * 60 * 60) // 7 days ago in seconds
+		default:
+			startTimestamp = now - (24 * 60 * 60) // Default to 24h
+		}
 	}
 
-	fmt.Printf("👤 Getting trader detail for %s (%s)\n", address, timeframe)
+	// If end time is provided, use it
+	if req.EndTimestamp > 0 {
+		endTimestamp = req.EndTimestamp
+	}
+
+	startDate := time.Unix(startTimestamp, 0)
+	endDate := time.Unix(endTimestamp, 0)
+	fmt.Printf("👤 Getting trader detail for %s (%s to %s)\n", address,
+		startDate.Format("2006-01-02 15:04:05"), endDate.Format("2006-01-02 15:04:05"))
 
 	// Get aggregated user data
 	type UserDetailData struct {
@@ -250,7 +282,7 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 			COALESCE(SUM(token_points), 0) as token_points,
 			COALESCE(SUM(points), 0) as total_points
 		`).
-		Where("address = ? AND hour >= ?", address, startDate).
+		Where("address = ? AND hour >= ? AND hour <= ?", address, startTimestamp, endTimestamp).
 		Group("address").
 		Take(&userDetail).Error
 
@@ -289,10 +321,10 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 	s.db.Table("user_trading_activities").
 		Select("COUNT(DISTINCT address) + 1").
 		Where(`
-			hour >= ? AND address != ? AND
+			hour >= ? AND hour <= ? AND address != ? AND
 			address IN (
 				SELECT address FROM user_trading_activities 
-				WHERE hour >= ? 
+				WHERE hour >= ? AND hour <= ?
 				GROUP BY address 
 				HAVING (
 					SUM(total_volume_usd) * ? + 
@@ -300,7 +332,7 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 					MAX(unique_tokens) * ?
 				) > ?
 			)
-		`, startDate, address, startDate,
+		`, startTimestamp, endTimestamp, address, startTimestamp, endTimestamp,
 			s.pointSystem.VolumeMultiplier,
 			s.pointSystem.TransactionPoints,
 			s.pointSystem.UniqueTokenPoints,
@@ -309,7 +341,7 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 
 	// Get recent swap transactions
 	var recentSwaps []models.SwapTransaction
-	s.db.Where("user_address = ? AND timestamp >= ?", address, startDate).
+	s.db.Where("user_address = ? AND timestamp >= ? AND timestamp <= ?", address, startTimestamp, endTimestamp).
 		Order("timestamp DESC").
 		Limit(10).
 		Find(&recentSwaps)
@@ -330,7 +362,7 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 			AmountIn:        swap.AmountIn,
 			AmountOut:       swap.AmountOut,
 			VolumeUSD:       swap.VolumeUSD,
-			Timestamp:       swap.Timestamp,
+			Timestamp:       swap.Timestamp, // Already Unix timestamp
 		})
 	}
 

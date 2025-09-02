@@ -27,6 +27,9 @@ func InitDatabase(config config.DatabaseConfig) error {
 		NowFunc: func() time.Time {
 			return time.Now().UTC()
 		},
+		// GORM will use these callback functions to handle CreatedAt/UpdatedAt fields
+		// When fields are configured with autoCreateTime or autoUpdateTime tags,
+		// The application will use Unix timestamps instead of time.Time objects
 	})
 
 	if err != nil {

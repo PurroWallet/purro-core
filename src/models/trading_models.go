@@ -1,31 +1,27 @@
 package models
 
-import (
-	"time"
-)
-
 // ====================
 // GORM Database Models for Trading System
 // ====================
 
 // SyncStatus tracks blockchain sync progress for cronjob
 type SyncStatus struct {
-	ID              uint      `gorm:"primaryKey;autoIncrement" json:"id"`
-	LastSyncedBlock int64     `gorm:"not null;default:0" json:"last_synced_block"` // Last block processed
-	CurrentBlock    int64     `gorm:"not null;default:0" json:"current_block"`     // Latest block from chain
-	SyncInProgress  bool      `gorm:"default:false" json:"sync_in_progress"`       // Prevent concurrent syncs
-	LastSyncTime    time.Time `gorm:"autoUpdateTime" json:"last_sync_time"`        // When last sync completed
-	ErrorMessage    string    `gorm:"type:text" json:"error_message,omitempty"`    // Last sync error if any
-	TransfersFound  int       `gorm:"default:0" json:"transfers_found"`            // Transfers found in last sync
-	SwapsDetected   int       `gorm:"default:0" json:"swaps_detected"`             // Swaps detected in last sync
-	CreatedAt       time.Time `gorm:"autoCreateTime" json:"created_at"`
+	ID              uint   `gorm:"primaryKey;autoIncrement" json:"id"`
+	LastSyncedBlock int64  `gorm:"not null;default:0" json:"last_synced_block"` // Last block processed
+	CurrentBlock    int64  `gorm:"not null;default:0" json:"current_block"`     // Latest block from chain
+	SyncInProgress  bool   `gorm:"default:false" json:"sync_in_progress"`       // Prevent concurrent syncs
+	LastSyncTime    int64  `gorm:"autoUpdateTime:milli" json:"last_sync_time"`  // When last sync completed (Unix timestamp)
+	ErrorMessage    string `gorm:"type:text" json:"error_message,omitempty"`    // Last sync error if any
+	TransfersFound  int    `gorm:"default:0" json:"transfers_found"`            // Transfers found in last sync
+	SwapsDetected   int    `gorm:"default:0" json:"swaps_detected"`             // Swaps detected in last sync
+	CreatedAt       int64  `gorm:"autoCreateTime:milli" json:"created_at"`      // Creation time (Unix timestamp)
 }
 
 // UserTradingActivity stores aggregated trading data per user per hour
 type UserTradingActivity struct {
-	ID      uint      `gorm:"primaryKey;autoIncrement" json:"id"`
-	Address string    `gorm:"type:varchar(42);index;not null" json:"address"` // Wallet address
-	Hour    time.Time `gorm:"index;not null" json:"hour"`                     // Trading hour (truncated, e.g., 2024-01-01 14:00:00)
+	ID      uint   `gorm:"primaryKey;autoIncrement" json:"id"`
+	Address string `gorm:"type:varchar(42);index;not null" json:"address"` // Wallet address
+	Hour    int64  `gorm:"index;not null" json:"hour"`                     // Trading hour as Unix timestamp
 
 	// Volume metrics
 	TotalVolumeUSD   float64 `gorm:"type:decimal(20,8);default:0" json:"total_volume_usd"` // Total USD volume
@@ -39,17 +35,17 @@ type UserTradingActivity struct {
 	TokenPoints       int `gorm:"default:0" json:"token_points"`       // Points from unique tokens
 
 	// Metadata
-	LastUpdated time.Time `gorm:"autoUpdateTime" json:"last_updated"`
-	CreatedAt   time.Time `gorm:"autoCreateTime" json:"created_at"`
+	LastUpdated int64 `gorm:"autoUpdateTime:milli" json:"last_updated"` // Last update time (Unix timestamp)
+	CreatedAt   int64 `gorm:"autoCreateTime:milli" json:"created_at"`   // Creation time (Unix timestamp)
 }
 
 // SwapTransaction stores individual swap transaction details
 type SwapTransaction struct {
-	ID          uint      `gorm:"primaryKey;autoIncrement" json:"id"`
-	UserAddress string    `gorm:"type:varchar(42);index;not null" json:"user_address"` // User wallet address
-	TxHash      string    `gorm:"type:varchar(66);unique;not null" json:"tx_hash"`     // Transaction hash
-	BlockNumber int64     `gorm:"index" json:"block_number"`                           // Block number
-	Timestamp   time.Time `gorm:"index" json:"timestamp"`                              // Transaction timestamp
+	ID          uint   `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserAddress string `gorm:"type:varchar(42);index;not null" json:"user_address"` // User wallet address
+	TxHash      string `gorm:"type:varchar(66);unique;not null" json:"tx_hash"`     // Transaction hash
+	BlockNumber int64  `gorm:"index" json:"block_number"`                           // Block number
+	Timestamp   int64  `gorm:"index" json:"timestamp"`                              // Transaction timestamp (Unix timestamp)
 
 	// Token details
 	FromToken  string `gorm:"type:varchar(42);not null" json:"from_token"` // Input token contract
@@ -72,7 +68,7 @@ type SwapTransaction struct {
 	DEXRouter string `gorm:"type:varchar(42)" json:"dex_router"` // DEX router address
 	DEXName   string `gorm:"type:varchar(50)" json:"dex_name"`   // DEX name
 
-	CreatedAt time.Time `gorm:"autoCreateTime" json:"created_at"`
+	CreatedAt int64 `gorm:"autoCreateTime:milli" json:"created_at"` // Creation time (Unix timestamp)
 }
 
 // TokenInfo caches token information
@@ -83,23 +79,23 @@ type TokenInfo struct {
 	Decimals int     `gorm:"default:18" json:"decimals"`                 // Token decimals
 	PriceUSD float64 `gorm:"type:decimal(20,8)" json:"price_usd"`        // Current USD price
 
-	LastUpdated time.Time `gorm:"autoUpdateTime" json:"last_updated"`
-	CreatedAt   time.Time `gorm:"autoCreateTime" json:"created_at"`
+	LastUpdated int64 `gorm:"autoUpdateTime:milli" json:"last_updated"` // Last update time (Unix timestamp)
+	CreatedAt   int64 `gorm:"autoCreateTime:milli" json:"created_at"`   // Creation time (Unix timestamp)
 }
 
 // PriceHistory stores historical token prices (from existing price.go)
 type PriceHistory struct {
-	ID             int       `gorm:"primaryKey;autoIncrement" json:"id"`
-	TokenID        int       `gorm:"index;not null" json:"token_id"`
-	Blockchain     string    `gorm:"type:varchar(50);index;not null" json:"blockchain"`
-	Address        string    `gorm:"type:varchar(255);index;not null" json:"address"`
-	Symbol         string    `gorm:"type:varchar(20);not null" json:"symbol"`
-	Name           string    `gorm:"type:varchar(100);not null" json:"name"`
-	PriceUSD       float64   `gorm:"type:decimal(24,8);not null" json:"price_usd"`
-	Volume24h      float64   `gorm:"type:decimal(24,2)" json:"volume_24h"`
-	MarketCap      float64   `gorm:"type:decimal(24,2)" json:"market_cap"`
-	RecordedAt     time.Time `gorm:"index;default:CURRENT_TIMESTAMP" json:"recorded_at"`
-	KeepForHistory bool      `gorm:"default:false" json:"keep_for_history"`
+	ID             int     `gorm:"primaryKey;autoIncrement" json:"id"`
+	TokenID        int     `gorm:"index;not null" json:"token_id"`
+	Blockchain     string  `gorm:"type:varchar(50);index;not null" json:"blockchain"`
+	Address        string  `gorm:"type:varchar(255);index;not null" json:"address"`
+	Symbol         string  `gorm:"type:varchar(20);not null" json:"symbol"`
+	Name           string  `gorm:"type:varchar(100);not null" json:"name"`
+	PriceUSD       float64 `gorm:"type:decimal(24,8);not null" json:"price_usd"`
+	Volume24h      float64 `gorm:"type:decimal(24,2)" json:"volume_24h"`
+	MarketCap      float64 `gorm:"type:decimal(24,2)" json:"market_cap"`
+	RecordedAt     int64   `gorm:"index;default:CURRENT_TIMESTAMP" json:"recorded_at"` // Recorded time (Unix timestamp)
+	KeepForHistory bool    `gorm:"default:false" json:"keep_for_history"`
 }
 
 // ====================
