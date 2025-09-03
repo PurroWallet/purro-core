@@ -40,16 +40,13 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 		req.Limit = 10
 	}
 
-	// Calculate date range
-	var startTimestamp int64
-	endTimestamp := time.Now().Unix()
+	// Calculate date range - Sử dụng giá trị mặc định rất rộng để bao quát tất cả dữ liệu
+	var startTimestamp int64 = 0                               // Từ thời điểm 0 Unix timestamp
+	endTimestamp := time.Now().Add(24 * 30 * time.Hour).Unix() // Tương lai 1 tháng
 
 	// If start time is provided, use it
 	if req.StartTime > 0 {
 		startTimestamp = req.StartTime
-	} else {
-		// Default to 24 hours ago
-		startTimestamp = time.Now().Unix() - (24 * 60 * 60)
 	}
 
 	// If end time is provided, use it
@@ -78,20 +75,30 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 			SUM(total_volume_usd) as total_volume_usd,
 			SUM(transaction_count) as total_transactions,
 			MAX(unique_tokens) as total_unique_tokens
-		`).
-		Where("hour >= ? AND hour <= ?", startTimestamp, endTimestamp).
-		Group("address")
+		`)
+
+	// Chỉ áp dụng điều kiện thời gian nếu được cung cấp
+	if req.StartTime > 0 && req.EndTime > 0 {
+		query = query.Where("hour >= ? AND hour <= ?", req.StartTime, req.EndTime)
+	} else if req.StartTime > 0 {
+		query = query.Where("hour >= ?", req.StartTime)
+	} else if req.EndTime > 0 {
+		query = query.Where("hour <= ?", req.EndTime)
+	}
+
+	query = query.Group("address")
 
 	// Apply filters (need to use HAVING because we use aggregation)
 	if req.MinVolume > 0 {
-		query = query.Having("COALESCE(SUM(volume_usd), 0) >= ?", req.MinVolume)
+		query = query.Having("COALESCE(SUM(total_volume_usd), 0) >= ?", req.MinVolume)
 	}
 	if req.MinTransactions > 0 {
-		query = query.Having("COUNT(*) >= ?", req.MinTransactions)
+		query = query.Having("COALESCE(SUM(transaction_count), 0) >= ?", req.MinTransactions)
 	}
 
 	// Execute query first, then calculate points and sort
-	err := query.Find(&userRankings).Error
+	fmt.Printf("Executing leaderboard query with parameters: startTime=%d, endTime=%d\n", startTimestamp, endTimestamp)
+	err := query.Debug().Find(&userRankings).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to query leaderboard: %w", err)
 	}
@@ -205,16 +212,13 @@ func (s *DatabaseLeaderboardService) getSyncInfo() (dtos.SyncInfo, error) {
 
 // GetTraderDetail gets detailed information for a specific trader from database
 func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, address string, req *dtos.LeaderboardRequest) (*dtos.TraderDetailResponse, error) {
-	// Calculate date range
-	var startTimestamp int64
-	endTimestamp := time.Now().Unix()
+	// Calculate date range - Sử dụng giá trị mặc định rất rộng để bao quát tất cả dữ liệu
+	var startTimestamp int64 = 0                               // Từ thời điểm 0 Unix timestamp
+	endTimestamp := time.Now().Add(24 * 30 * time.Hour).Unix() // Tương lai 1 tháng
 
 	// If start time is provided, use it
 	if req.StartTime > 0 {
 		startTimestamp = req.StartTime
-	} else {
-		// Default to 24 hours ago
-		startTimestamp = time.Now().Unix() - (24 * 60 * 60)
 	}
 
 	// If end time is provided, use it
@@ -241,7 +245,9 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 	var userDetail UserDetailData
 
 	// Query from user_trading_activities for better performance
-	err := s.db.Table("user_trading_activities").
+	fmt.Printf("Executing trader detail query for address %s\n", address)
+
+	query := s.db.Table("user_trading_activities").
 		Select(`
 			COALESCE(SUM(total_volume_usd), 0) as total_volume_usd,
 			COALESCE(SUM(transaction_count), 0) as total_transactions,
@@ -251,8 +257,19 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 			COALESCE(SUM(token_points), 0) as token_points,
 			COALESCE(SUM(points), 0) as total_points
 		`).
-		Where("address = ? AND hour >= ? AND hour <= ?", address, startTimestamp, endTimestamp).
-		Group("address").
+		Where("address = ?", address)
+
+	// Chỉ áp dụng điều kiện thời gian nếu được cung cấp
+	if req.StartTime > 0 && req.EndTime > 0 {
+		query = query.Where("hour >= ? AND hour <= ?", req.StartTime, req.EndTime)
+	} else if req.StartTime > 0 {
+		query = query.Where("hour >= ?", req.StartTime)
+	} else if req.EndTime > 0 {
+		query = query.Where("hour <= ?", req.EndTime)
+	}
+
+	err := query.Group("address").
+		Debug().
 		Take(&userDetail).Error
 
 	if err != nil {
@@ -287,10 +304,14 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 
 	// Get user's rank by counting users with higher points from user_trading_activities
 	var rank int64
-	s.db.Table("user_trading_activities").
+	rankQuery := s.db.Table("user_trading_activities").
 		Select("COUNT(DISTINCT address) + 1").
-		Where(`
-			hour >= ? AND hour <= ? AND address != ? AND
+		Where("address != ?", address)
+
+	// Áp dụng điều kiện thời gian nếu có
+	if req.StartTime > 0 && req.EndTime > 0 {
+		rankQuery = rankQuery.Where(`
+			hour >= ? AND hour <= ? AND
 			address IN (
 				SELECT address FROM user_trading_activities 
 				WHERE hour >= ? AND hour <= ?
@@ -301,17 +322,45 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 					MAX(unique_tokens) * ?
 				) > ?
 			)
-		`, startTimestamp, endTimestamp, address, startTimestamp, endTimestamp,
+		`, req.StartTime, req.EndTime, req.StartTime, req.EndTime,
 			s.pointSystem.VolumeMultiplier,
 			s.pointSystem.TransactionPoints,
 			s.pointSystem.UniqueTokenPoints,
-			totalPoints).
-		Scan(&rank)
+			totalPoints)
+	} else {
+		rankQuery = rankQuery.Where(`
+			address IN (
+				SELECT address FROM user_trading_activities
+				GROUP BY address 
+				HAVING (
+					SUM(total_volume_usd) * ? + 
+					SUM(transaction_count) * ? + 
+					MAX(unique_tokens) * ?
+				) > ?
+			)
+		`,
+			s.pointSystem.VolumeMultiplier,
+			s.pointSystem.TransactionPoints,
+			s.pointSystem.UniqueTokenPoints,
+			totalPoints)
+	}
+
+	rankQuery.Scan(&rank)
 
 	// Get recent swap transactions
 	var recentSwaps []models.SwapTransaction
-	s.db.Where("user_address = ? AND timestamp >= ? AND timestamp <= ?", address, startTimestamp, endTimestamp).
-		Order("timestamp DESC").
+	swapQuery := s.db.Where("user_address = ?", address)
+
+	// Áp dụng điều kiện thời gian nếu có
+	if req.StartTime > 0 && req.EndTime > 0 {
+		swapQuery = swapQuery.Where("timestamp >= ? AND timestamp <= ?", req.StartTime, req.EndTime)
+	} else if req.StartTime > 0 {
+		swapQuery = swapQuery.Where("timestamp >= ?", req.StartTime)
+	} else if req.EndTime > 0 {
+		swapQuery = swapQuery.Where("timestamp <= ?", req.EndTime)
+	}
+
+	swapQuery.Order("timestamp DESC").
 		Limit(10).
 		Find(&recentSwaps)
 

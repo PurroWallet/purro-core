@@ -25,38 +25,39 @@ func NewStatsService() *StatsService {
 
 // GetPlatformStats returns general statistics for the platform
 func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequest) (*dtos.StatsResponse, error) {
-	// Calculate date range
-	var startTimestamp int64
-	endTimestamp := time.Now().Unix()
-
-	// If start time is provided, use it
-	if req.StartTime > 0 {
-		startTimestamp = req.StartTime
-	} else {
-		// Default to 24 hours ago
-		startTimestamp = time.Now().Unix() - (24 * 60 * 60)
-	}
-
-	// If end time is provided, use it
-	if req.EndTime > 0 {
-		endTimestamp = req.EndTime
-	}
-
 	// Build the response structure
 	response := &dtos.StatsResponse{
-		StartTime: startTimestamp,
-		EndTime:   endTimestamp,
+		StartTime: req.StartTime,
+		EndTime:   req.EndTime,
+	}
+
+	// Tạo các biến để lưu trữ tham số truy vấn
+	var timeCondition string
+	var timeParams []interface{}
+
+	// Khởi tạo điều kiện thời gian nếu có
+	if req.StartTime > 0 && req.EndTime > 0 {
+		timeCondition = "timestamp >= ? AND timestamp <= ?"
+		timeParams = append(timeParams, req.StartTime, req.EndTime)
+	} else if req.StartTime > 0 {
+		timeCondition = "timestamp >= ?"
+		timeParams = append(timeParams, req.StartTime)
+	} else if req.EndTime > 0 {
+		timeCondition = "timestamp <= ?"
+		timeParams = append(timeParams, req.EndTime)
 	}
 
 	// 1. Get total traders (unique addresses)
 	var totalTraders int64
-	err := s.db.Model(&models.SwapTransaction{}).
-		Where("timestamp >= ? AND timestamp <= ?", startTimestamp, endTimestamp).
-		Distinct("user_address").
-		Count(&totalTraders).Error
+	query := s.db.Model(&models.SwapTransaction{}).Distinct("user_address")
+	if timeCondition != "" {
+		query = query.Where(timeCondition, timeParams...)
+	}
+	err := query.Debug().Count(&totalTraders).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to get total traders: %w", err)
 	}
+	fmt.Printf("Stats: Found %d total traders\n", totalTraders)
 	response.TotalTraders = int(totalTraders)
 
 	// 2. Get total swap volume and transaction count
@@ -64,10 +65,12 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 		TotalVolume float64
 		TotalTrades int
 	}
-	err = s.db.Model(&models.SwapTransaction{}).
-		Select("COALESCE(SUM(volume_usd), 0) as total_volume, COUNT(*) as total_trades").
-		Where("timestamp >= ? AND timestamp <= ?", startTimestamp, endTimestamp).
-		Scan(&volumeResult).Error
+	volumeQuery := s.db.Model(&models.SwapTransaction{}).
+		Select("COALESCE(SUM(volume_usd), 0) as total_volume, COUNT(*) as total_trades")
+	if timeCondition != "" {
+		volumeQuery = volumeQuery.Where(timeCondition, timeParams...)
+	}
+	err = volumeQuery.Scan(&volumeResult).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to get volume statistics: %w", err)
 	}
@@ -76,10 +79,11 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 
 	// 3. Count unique tokens
 	var uniqueTokens int64
-	err = s.db.Model(&models.SwapTransaction{}).
-		Where("timestamp >= ? AND timestamp <= ?", startTimestamp, endTimestamp).
-		Distinct("from_token").
-		Count(&uniqueTokens).Error
+	tokenQuery := s.db.Model(&models.SwapTransaction{}).Distinct("from_token")
+	if timeCondition != "" {
+		tokenQuery = tokenQuery.Where(timeCondition, timeParams...)
+	}
+	err = tokenQuery.Count(&uniqueTokens).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to count unique tokens: %w", err)
 	}
@@ -87,10 +91,11 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 
 	// 4. Count unique DEX routers
 	var uniqueRouters int64
-	err = s.db.Model(&models.SwapTransaction{}).
-		Where("timestamp >= ? AND timestamp <= ?", startTimestamp, endTimestamp).
-		Distinct("dex_router").
-		Count(&uniqueRouters).Error
+	routerQuery := s.db.Model(&models.SwapTransaction{}).Distinct("dex_router")
+	if timeCondition != "" {
+		routerQuery = routerQuery.Where(timeCondition, timeParams...)
+	}
+	err = routerQuery.Count(&uniqueRouters).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to count unique routers: %w", err)
 	}
@@ -111,10 +116,12 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 		Transactions int     `gorm:"column:tx_count"`
 	}
 	var topTraders []TraderData
-	err = s.db.Model(&models.SwapTransaction{}).
-		Select("user_address, SUM(volume_usd) as volume_usd, COUNT(*) as tx_count").
-		Where("timestamp >= ? AND timestamp <= ?", startTimestamp, endTimestamp).
-		Group("user_address").
+	traderQuery := s.db.Model(&models.SwapTransaction{}).
+		Select("user_address, SUM(volume_usd) as volume_usd, COUNT(*) as tx_count")
+	if timeCondition != "" {
+		traderQuery = traderQuery.Where(timeCondition, timeParams...)
+	}
+	err = traderQuery.Group("user_address").
 		Order("volume_usd DESC").
 		Limit(5).
 		Find(&topTraders).Error
@@ -142,7 +149,7 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 	var topTokens []TokenData
 
 	// Use raw SQL since GORM doesn't directly support UNION and complex queries
-	tokenQuery := `
+	tokenQueryBase := `
 		WITH token_stats AS (
 			SELECT 
 				from_token as token,
@@ -151,7 +158,7 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 				COUNT(*) as tx_count,
 				COUNT(DISTINCT user_address) as unique_traders
 			FROM swap_transactions
-			WHERE timestamp >= ? AND timestamp <= ?
+			%s
 			GROUP BY from_token, from_symbol
 			
 			UNION ALL
@@ -163,7 +170,7 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 				COUNT(*) as tx_count,
 				COUNT(DISTINCT user_address) as unique_traders
 			FROM swap_transactions
-			WHERE timestamp >= ? AND timestamp <= ?
+			%s
 			GROUP BY to_token, to_symbol
 		)
 		SELECT 
@@ -178,7 +185,19 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 		LIMIT 5
 	`
 
-	err = s.db.Raw(tokenQuery, startTimestamp, endTimestamp, startTimestamp, endTimestamp).Scan(&topTokens).Error
+	var tokenQuerySQL string
+	var tokenQueryParams []interface{}
+
+	if timeCondition != "" {
+		whereClause := "WHERE " + timeCondition
+		tokenQuerySQL = fmt.Sprintf(tokenQueryBase, whereClause, whereClause)
+		tokenQueryParams = append(tokenQueryParams, timeParams...)
+		tokenQueryParams = append(tokenQueryParams, timeParams...)
+	} else {
+		tokenQuerySQL = fmt.Sprintf(tokenQueryBase, "", "")
+	}
+
+	err = s.db.Raw(tokenQuerySQL, tokenQueryParams...).Scan(&topTokens).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to get top tokens: %w", err)
 	}
@@ -208,16 +227,18 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 		UniqueTraders int     `gorm:"column:unique_traders"`
 	}
 	var topDEXes []DEXData
-	err = s.db.Model(&models.SwapTransaction{}).
+	dexQuery := s.db.Model(&models.SwapTransaction{}).
 		Select(`
 			dex_router,
 			dex_name,
 			SUM(volume_usd) as volume_usd,
 			COUNT(*) as tx_count,
 			COUNT(DISTINCT user_address) as unique_traders
-		`).
-		Where("timestamp >= ? AND timestamp <= ?", startTimestamp, endTimestamp).
-		Group("dex_router, dex_name").
+		`)
+	if timeCondition != "" {
+		dexQuery = dexQuery.Where(timeCondition, timeParams...)
+	}
+	err = dexQuery.Group("dex_router, dex_name").
 		Order("volume_usd DESC").
 		Limit(5).
 		Find(&topDEXes).Error
@@ -245,11 +266,15 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 	// For short timeframes (up to 7 days), group by hour
 	// For longer timeframes, group by day
 	var timeInterval string
-	var timeRangeInSeconds = endTimestamp - startTimestamp
-	if timeRangeInSeconds <= 7*24*60*60 { // 7 days or less
-		timeInterval = "hour"
+	if req.StartTime > 0 && req.EndTime > 0 {
+		var timeRangeInSeconds = req.EndTime - req.StartTime
+		if timeRangeInSeconds <= 7*24*60*60 { // 7 days or less
+			timeInterval = "hour"
+		} else {
+			timeInterval = "day"
+		}
 	} else {
-		timeInterval = "day"
+		timeInterval = "day" // Default to day if no specific range
 	}
 
 	type TimeSeriesPoint struct {
@@ -259,14 +284,14 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 	}
 	var volumeTimeSeries []TimeSeriesPoint
 
-	timeSeriesQuery := fmt.Sprintf(`
+	timeSeriesQueryBase := `
 		WITH time_series AS (
 			SELECT 
 				(date_trunc('%s', to_timestamp(timestamp/1000)) AT TIME ZONE 'UTC')::timestamp as time_bucket,
 				SUM(volume_usd) as volume_usd,
 				COUNT(*) as trades
 			FROM swap_transactions
-			WHERE timestamp >= ? AND timestamp <= ?
+			%s
 			GROUP BY time_bucket
 			ORDER BY time_bucket
 		)
@@ -275,9 +300,20 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 			volume_usd,
 			trades
 		FROM time_series
-	`, timeInterval)
+	`
 
-	err = s.db.Raw(timeSeriesQuery, startTimestamp, endTimestamp).Scan(&volumeTimeSeries).Error
+	var timeSeriesSQL string
+	var timeSeriesParams []interface{}
+
+	if timeCondition != "" {
+		whereClause := "WHERE " + timeCondition
+		timeSeriesSQL = fmt.Sprintf(timeSeriesQueryBase, timeInterval, whereClause)
+		timeSeriesParams = append(timeSeriesParams, timeParams...)
+	} else {
+		timeSeriesSQL = fmt.Sprintf(timeSeriesQueryBase, timeInterval, "")
+	}
+
+	err = s.db.Raw(timeSeriesSQL, timeSeriesParams...).Scan(&volumeTimeSeries).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to get volume time series: %w", err)
 	}
@@ -298,13 +334,13 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 	}
 	var traderGrowthSeries []TraderGrowthPoint
 
-	traderGrowthQuery := `
+	traderGrowthQueryBase := `
 		WITH first_trade AS (
 			SELECT 
 				user_address,
 				MIN(timestamp) as first_timestamp
 			FROM swap_transactions
-			WHERE timestamp >= ? AND timestamp <= ?
+			%s
 			GROUP BY user_address
 		),
 		daily_new_traders AS (
@@ -322,7 +358,18 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 		FROM daily_new_traders
 	`
 
-	err = s.db.Raw(traderGrowthQuery, startTimestamp, endTimestamp).Scan(&traderGrowthSeries).Error
+	var traderGrowthSQL string
+	var traderGrowthParams []interface{}
+
+	if timeCondition != "" {
+		whereClause := "WHERE " + timeCondition
+		traderGrowthSQL = fmt.Sprintf(traderGrowthQueryBase, whereClause)
+		traderGrowthParams = append(traderGrowthParams, timeParams...)
+	} else {
+		traderGrowthSQL = fmt.Sprintf(traderGrowthQueryBase, "")
+	}
+
+	err = s.db.Raw(traderGrowthSQL, traderGrowthParams...).Scan(&traderGrowthSeries).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to get trader growth time series: %w", err)
 	}
