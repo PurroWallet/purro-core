@@ -94,7 +94,7 @@ type PriceHistory struct {
 	PriceUSD       float64 `gorm:"type:decimal(24,8);not null" json:"price_usd"`
 	Volume24h      float64 `gorm:"type:decimal(24,2)" json:"volume_24h"`
 	MarketCap      float64 `gorm:"type:decimal(24,2)" json:"market_cap"`
-	RecordedAt     int64   `gorm:"index;default:CURRENT_TIMESTAMP" json:"recorded_at"` // Recorded time (Unix timestamp)
+	RecordedAt     int64   `gorm:"index;autoCreateTime:milli" json:"recorded_at"` // Recorded time (Unix timestamp)
 	KeepForHistory bool    `gorm:"default:false" json:"keep_for_history"`
 }
 
