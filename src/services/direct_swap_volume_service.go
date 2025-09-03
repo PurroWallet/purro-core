@@ -49,15 +49,11 @@ func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *
 		fromBlock = currentBlock - 14000 // ~7d worth of blocks
 	}
 
-	fmt.Printf("Getting token transfers from block %d to %d\n", fromBlock, currentBlock)
-
 	// Get token transfer events
 	transfers, err := s.etherscanAPI.GetTokenTransferEvents(req.Address, fromBlock, currentBlock)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get token transfers: %w", err)
 	}
-
-	fmt.Printf("Retrieved %d token transfers\n", len(transfers.Result))
 
 	// Analyze transfers for swap patterns
 	swapGroups := s.analyzeTransfersForSwaps(transfers.Result)
@@ -69,8 +65,6 @@ func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *
 			allSwaps = append(allSwaps, *swap)
 		}
 	}
-	fmt.Printf("Detected %d total swaps\n", len(allSwaps))
-
 	// Apply pagination
 	totalRecords := len(allSwaps)
 	startIdx := (req.Page - 1) * req.Limit

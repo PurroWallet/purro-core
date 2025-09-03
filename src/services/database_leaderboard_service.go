@@ -54,11 +54,6 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 		endTimestamp = req.EndTime
 	}
 
-	startDate := time.Unix(startTimestamp, 0)
-	endDate := time.Unix(endTimestamp, 0)
-	fmt.Printf("📊 Getting leaderboard for period %s to %s\n",
-		startDate.Format("2006-01-02 15:04:05"), endDate.Format("2006-01-02 15:04:05"))
-
 	// Query aggregated data from database
 	type UserRankingData struct {
 		Address           string  `gorm:"column:address"`
@@ -97,13 +92,10 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 	}
 
 	// Execute query first, then calculate points and sort
-	fmt.Printf("Executing leaderboard query with parameters: startTime=%d, endTime=%d\n", startTimestamp, endTimestamp)
-	err := query.Debug().Find(&userRankings).Error
+	err := query.Find(&userRankings).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to query leaderboard: %w", err)
 	}
-
-	fmt.Printf("📈 Found %d traders for leaderboard\n", len(userRankings))
 
 	// Convert to DTOs, calculate points, and assign ranks
 	var rankings []dtos.TraderRanking
@@ -226,11 +218,6 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 		endTimestamp = req.EndTime
 	}
 
-	startDate := time.Unix(startTimestamp, 0)
-	endDate := time.Unix(endTimestamp, 0)
-	fmt.Printf("👤 Getting trader detail for %s (%s to %s)\n", address,
-		startDate.Format("2006-01-02 15:04:05"), endDate.Format("2006-01-02 15:04:05"))
-
 	// Get aggregated user data
 	type UserDetailData struct {
 		TotalVolumeUSD    float64 `gorm:"column:total_volume_usd"`
@@ -269,7 +256,6 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 	}
 
 	err := query.Group("address").
-		Debug().
 		Take(&userDetail).Error
 
 	if err != nil {

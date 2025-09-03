@@ -290,8 +290,6 @@ func (s *BlockchainSyncService) updateUserTradingActivities() error {
 		return nil
 	}
 
-	fmt.Printf("📈 Processing %d unprocessed hours\n", len(unprocessedHours))
-
 	// Process each unprocessed hour
 	for _, hourData := range unprocessedHours {
 		err := s.processHourlyData(hourData.Hour)
@@ -329,12 +327,6 @@ func (s *BlockchainSyncService) processHourlyData(hourTimestamp int64) error {
 	if err != nil {
 		t := time.Unix(hourTimestamp, 0)
 		return fmt.Errorf("failed to query user stats for hour %s: %w", t.Format("2006-01-02 15:04"), err)
-	}
-
-	// Update or create user trading activities
-	if len(userStats) > 0 {
-		t := time.Unix(hourTimestamp, 0)
-		fmt.Printf("� Processing hour %s: %d users found\n", t.Format("2006-01-02 15:04"), len(userStats))
 	}
 
 	for _, stat := range userStats {

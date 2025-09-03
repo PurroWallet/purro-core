@@ -53,7 +53,7 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 	if timeCondition != "" {
 		query = query.Where(timeCondition, timeParams...)
 	}
-	err := query.Debug().Count(&totalTraders).Error
+	err := query.Count(&totalTraders).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to get total traders: %w", err)
 	}

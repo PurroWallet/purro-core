@@ -50,8 +50,6 @@ func (s *LeaderboardService) GetLeaderboard(ctx context.Context, req *dtos.Leade
 		return nil, fmt.Errorf("failed to discover active traders: %w", err)
 	}
 
-	fmt.Printf("Discovered %d active addresses\n", len(activeAddresses))
-
 	// Step 2: Calculate swap volume and points for each address
 	var rankings []dtos.TraderRanking
 	for _, address := range activeAddresses {
@@ -125,15 +123,11 @@ func (s *LeaderboardService) discoverActiveTraders(ctx context.Context, timefram
 	// Scan only last 1 hour (~100 blocks) to avoid too much data
 	fromBlock := currentBlock - 100 // Last 1 hour worth of blocks
 
-	fmt.Printf("Scanning for active traders from block %d to %d (last 1 hour)\n", fromBlock, currentBlock)
-
 	// Get all token transfers in the range
 	allTransfers, err := s.etherscanAPI.GetAllTokenTransfersInRange(fromBlock, currentBlock)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get all token transfers: %w", err)
 	}
-
-	fmt.Printf("Found %d total token transfers\n", len(allTransfers.Result))
 
 	// Track activity for each address
 	addressActivity := make(map[string]*dtos.AddressActivity)
