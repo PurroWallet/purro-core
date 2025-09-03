@@ -33,17 +33,6 @@ const docTemplate = `{
                 "summary": "Get trading leaderboard",
                 "parameters": [
                     {
-                        "enum": [
-                            "24h",
-                            "7d"
-                        ],
-                        "type": "string",
-                        "default": "24h",
-                        "description": "Time period for leaderboard data",
-                        "name": "timeframe",
-                        "in": "query"
-                    },
-                    {
                         "minimum": 1,
                         "type": "integer",
                         "default": 1,
@@ -71,6 +60,20 @@ const docTemplate = `{
                         "type": "integer",
                         "description": "Filter by minimum number of transactions",
                         "name": "min_transactions",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Start time (Unix timestamp in seconds)",
+                        "name": "start_time",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "End time (Unix timestamp in seconds)",
+                        "name": "end_time",
                         "in": "query"
                     }
                 ],
@@ -125,14 +128,17 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "enum": [
-                            "24h",
-                            "7d"
-                        ],
-                        "type": "string",
-                        "default": "24h",
-                        "description": "Time period for trader data",
-                        "name": "timeframe",
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Start time (Unix timestamp in seconds)",
+                        "name": "start_time",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "End time (Unix timestamp in seconds)",
+                        "name": "end_time",
                         "in": "query"
                     }
                 ],
@@ -154,6 +160,63 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Failed to get trader details",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/stats": {
+            "get": {
+                "description": "Returns platform-wide statistics including volume, traders, and rankings",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "stats"
+                ],
+                "summary": "Get platform statistics",
+                "parameters": [
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Start time (Unix timestamp in seconds)",
+                        "name": "start_time",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "End time (Unix timestamp in seconds)",
+                        "name": "end_time",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Statistics retrieved successfully",
+                        "schema": {
+                            "$ref": "#/definitions/dtos.StatsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request parameters",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Failed to get statistics",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -232,9 +295,37 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "dtos.DEXStats": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "transactions": {
+                    "type": "integer"
+                },
+                "unique_traders": {
+                    "type": "integer"
+                },
+                "volume_percent": {
+                    "description": "Percentage of total volume",
+                    "type": "number"
+                },
+                "volume_usd": {
+                    "type": "number"
+                }
+            }
+        },
         "dtos.LeaderboardResponse": {
             "type": "object",
             "properties": {
+                "end_time": {
+                    "description": "End time of the period (Unix timestamp)",
+                    "type": "integer"
+                },
                 "pagination": {
                     "$ref": "#/definitions/dtos.PaginationInfo"
                 },
@@ -244,11 +335,12 @@ const docTemplate = `{
                         "$ref": "#/definitions/dtos.TraderRanking"
                     }
                 },
+                "start_time": {
+                    "description": "Start time of the period (Unix timestamp)",
+                    "type": "integer"
+                },
                 "sync_info": {
                     "$ref": "#/definitions/dtos.SyncInfo"
-                },
-                "timeframe": {
-                    "type": "string"
                 }
             }
         },
@@ -298,6 +390,90 @@ const docTemplate = `{
                 }
             }
         },
+        "dtos.StatsResponse": {
+            "type": "object",
+            "properties": {
+                "avg_trades_per_trader": {
+                    "description": "Average trades per trader",
+                    "type": "number"
+                },
+                "avg_volume_per_trade": {
+                    "description": "Average USD volume per trade",
+                    "type": "number"
+                },
+                "end_time": {
+                    "description": "End time of the period (Unix timestamp)",
+                    "type": "integer"
+                },
+                "start_time": {
+                    "description": "Start time of the period (Unix timestamp)",
+                    "type": "integer"
+                },
+                "sync_info": {
+                    "description": "Sync status information",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dtos.SyncInfo"
+                        }
+                    ]
+                },
+                "top_dexes": {
+                    "description": "Top 5 DEXes by volume",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtos.DEXStats"
+                    }
+                },
+                "top_tokens": {
+                    "description": "Top 5 tokens by volume",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtos.TokenStats"
+                    }
+                },
+                "top_traders": {
+                    "description": "Top 5 traders by volume",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtos.TraderRanking"
+                    }
+                },
+                "total_swap_volume": {
+                    "description": "Total USD volume",
+                    "type": "number"
+                },
+                "total_traders": {
+                    "description": "Total unique traders",
+                    "type": "integer"
+                },
+                "total_transactions": {
+                    "description": "Total number of transactions",
+                    "type": "integer"
+                },
+                "trader_growth_time_series": {
+                    "description": "New traders over time",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtos.TraderGrowthTimePoint"
+                    }
+                },
+                "unique_routers": {
+                    "description": "Number of unique DEX routers used",
+                    "type": "integer"
+                },
+                "unique_tokens": {
+                    "description": "Number of unique tokens traded",
+                    "type": "integer"
+                },
+                "volume_time_series": {
+                    "description": "Volume over time",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtos.VolumeTimePoint"
+                    }
+                }
+            }
+        },
         "dtos.SwapTransactionDTO": {
             "type": "object",
             "properties": {
@@ -320,7 +496,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "timestamp": {
-                    "type": "string"
+                    "description": "Unix timestamp",
+                    "type": "integer"
                 },
                 "token_in_address": {
                     "type": "string"
@@ -350,16 +527,16 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "last_sync_time": {
-                    "description": "When data was last updated",
-                    "type": "string"
+                    "description": "When data was last updated (Unix timestamp)",
+                    "type": "integer"
                 },
                 "last_synced_block": {
                     "description": "Last processed block",
                     "type": "integer"
                 },
                 "next_sync_time": {
-                    "description": "When next update is expected",
-                    "type": "string"
+                    "description": "When next update is expected (Unix timestamp)",
+                    "type": "integer"
                 },
                 "seconds_to_next": {
                     "description": "Countdown to next sync",
@@ -371,12 +548,43 @@ const docTemplate = `{
                 }
             }
         },
+        "dtos.TokenStats": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "symbol": {
+                    "type": "string"
+                },
+                "transactions": {
+                    "type": "integer"
+                },
+                "unique_traders": {
+                    "type": "integer"
+                },
+                "volume_percent": {
+                    "description": "Percentage of total volume",
+                    "type": "number"
+                },
+                "volume_usd": {
+                    "type": "number"
+                }
+            }
+        },
         "dtos.TraderDetailResponse": {
             "type": "object",
             "properties": {
                 "address": {
                     "description": "Changed from User to Address",
                     "type": "string"
+                },
+                "end_time": {
+                    "description": "End time of the period (Unix timestamp)",
+                    "type": "integer"
                 },
                 "point_breakdown": {
                     "$ref": "#/definitions/dtos.PointBreakdown"
@@ -393,6 +601,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/dtos.SwapTransactionDTO"
                     }
                 },
+                "start_time": {
+                    "description": "Start time of the period (Unix timestamp)",
+                    "type": "integer"
+                },
                 "tokens": {
                     "type": "integer"
                 },
@@ -401,6 +613,21 @@ const docTemplate = `{
                 },
                 "volume_usd": {
                     "type": "number"
+                }
+            }
+        },
+        "dtos.TraderGrowthTimePoint": {
+            "type": "object",
+            "properties": {
+                "new_traders": {
+                    "type": "integer"
+                },
+                "timestamp": {
+                    "description": "Unix timestamp for the day",
+                    "type": "integer"
+                },
+                "total_traders": {
+                    "type": "integer"
                 }
             }
         },
@@ -425,6 +652,21 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "transactions": {
+                    "type": "integer"
+                },
+                "volume_usd": {
+                    "type": "number"
+                }
+            }
+        },
+        "dtos.VolumeTimePoint": {
+            "type": "object",
+            "properties": {
+                "timestamp": {
+                    "description": "Unix timestamp for the hour",
+                    "type": "integer"
+                },
+                "trades": {
                     "type": "integer"
                 },
                 "volume_usd": {

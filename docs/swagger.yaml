@@ -1,17 +1,37 @@
 basePath: /
 definitions:
+  dtos.DEXStats:
+    properties:
+      address:
+        type: string
+      name:
+        type: string
+      transactions:
+        type: integer
+      unique_traders:
+        type: integer
+      volume_percent:
+        description: Percentage of total volume
+        type: number
+      volume_usd:
+        type: number
+    type: object
   dtos.LeaderboardResponse:
     properties:
+      end_time:
+        description: End time of the period (Unix timestamp)
+        type: integer
       pagination:
         $ref: '#/definitions/dtos.PaginationInfo'
       rankings:
         items:
           $ref: '#/definitions/dtos.TraderRanking'
         type: array
+      start_time:
+        description: Start time of the period (Unix timestamp)
+        type: integer
       sync_info:
         $ref: '#/definitions/dtos.SyncInfo'
-      timeframe:
-        type: string
     type: object
   dtos.PaginationInfo:
     properties:
@@ -46,6 +66,65 @@ definitions:
         description: Total points
         type: integer
     type: object
+  dtos.StatsResponse:
+    properties:
+      avg_trades_per_trader:
+        description: Average trades per trader
+        type: number
+      avg_volume_per_trade:
+        description: Average USD volume per trade
+        type: number
+      end_time:
+        description: End time of the period (Unix timestamp)
+        type: integer
+      start_time:
+        description: Start time of the period (Unix timestamp)
+        type: integer
+      sync_info:
+        allOf:
+        - $ref: '#/definitions/dtos.SyncInfo'
+        description: Sync status information
+      top_dexes:
+        description: Top 5 DEXes by volume
+        items:
+          $ref: '#/definitions/dtos.DEXStats'
+        type: array
+      top_tokens:
+        description: Top 5 tokens by volume
+        items:
+          $ref: '#/definitions/dtos.TokenStats'
+        type: array
+      top_traders:
+        description: Top 5 traders by volume
+        items:
+          $ref: '#/definitions/dtos.TraderRanking'
+        type: array
+      total_swap_volume:
+        description: Total USD volume
+        type: number
+      total_traders:
+        description: Total unique traders
+        type: integer
+      total_transactions:
+        description: Total number of transactions
+        type: integer
+      trader_growth_time_series:
+        description: New traders over time
+        items:
+          $ref: '#/definitions/dtos.TraderGrowthTimePoint'
+        type: array
+      unique_routers:
+        description: Number of unique DEX routers used
+        type: integer
+      unique_tokens:
+        description: Number of unique tokens traded
+        type: integer
+      volume_time_series:
+        description: Volume over time
+        items:
+          $ref: '#/definitions/dtos.VolumeTimePoint'
+        type: array
+    type: object
   dtos.SwapTransactionDTO:
     properties:
       amount_in:
@@ -61,7 +140,8 @@ definitions:
       hash:
         type: string
       timestamp:
-        type: string
+        description: Unix timestamp
+        type: integer
       token_in_address:
         type: string
       token_in_symbol:
@@ -81,14 +161,14 @@ definitions:
         description: Latest blockchain block
         type: integer
       last_sync_time:
-        description: When data was last updated
-        type: string
+        description: When data was last updated (Unix timestamp)
+        type: integer
       last_synced_block:
         description: Last processed block
         type: integer
       next_sync_time:
-        description: When next update is expected
-        type: string
+        description: When next update is expected (Unix timestamp)
+        type: integer
       seconds_to_next:
         description: Countdown to next sync
         type: integer
@@ -96,11 +176,32 @@ definitions:
         description: Whether sync is currently running
         type: boolean
     type: object
+  dtos.TokenStats:
+    properties:
+      address:
+        type: string
+      name:
+        type: string
+      symbol:
+        type: string
+      transactions:
+        type: integer
+      unique_traders:
+        type: integer
+      volume_percent:
+        description: Percentage of total volume
+        type: number
+      volume_usd:
+        type: number
+    type: object
   dtos.TraderDetailResponse:
     properties:
       address:
         description: Changed from User to Address
         type: string
+      end_time:
+        description: End time of the period (Unix timestamp)
+        type: integer
       point_breakdown:
         $ref: '#/definitions/dtos.PointBreakdown'
       points:
@@ -111,12 +212,25 @@ definitions:
         items:
           $ref: '#/definitions/dtos.SwapTransactionDTO'
         type: array
+      start_time:
+        description: Start time of the period (Unix timestamp)
+        type: integer
       tokens:
         type: integer
       transactions:
         type: integer
       volume_usd:
         type: number
+    type: object
+  dtos.TraderGrowthTimePoint:
+    properties:
+      new_traders:
+        type: integer
+      timestamp:
+        description: Unix timestamp for the day
+        type: integer
+      total_traders:
+        type: integer
     type: object
   dtos.TraderRanking:
     properties:
@@ -137,6 +251,16 @@ definitions:
       volume_usd:
         type: number
     type: object
+  dtos.VolumeTimePoint:
+    properties:
+      timestamp:
+        description: Unix timestamp for the hour
+        type: integer
+      trades:
+        type: integer
+      volume_usd:
+        type: number
+    type: object
 info:
   contact:
     name: Purro Wallet Team
@@ -153,14 +277,6 @@ paths:
       description: Returns trading leaderboard with rankings, pagination, and sync
         information
       parameters:
-      - default: 24h
-        description: Time period for leaderboard data
-        enum:
-        - 24h
-        - 7d
-        in: query
-        name: timeframe
-        type: string
       - default: 1
         description: Page number for pagination
         in: query
@@ -182,6 +298,16 @@ paths:
         in: query
         minimum: 1
         name: min_transactions
+        type: integer
+      - description: Start time (Unix timestamp in seconds)
+        in: query
+        minimum: 0
+        name: start_time
+        type: integer
+      - description: End time (Unix timestamp in seconds)
+        in: query
+        minimum: 0
+        name: end_time
         type: integer
       produces:
       - application/json
@@ -218,14 +344,16 @@ paths:
         name: address
         required: true
         type: string
-      - default: 24h
-        description: Time period for trader data
-        enum:
-        - 24h
-        - 7d
+      - description: Start time (Unix timestamp in seconds)
         in: query
-        name: timeframe
-        type: string
+        minimum: 0
+        name: start_time
+        type: integer
+      - description: End time (Unix timestamp in seconds)
+        in: query
+        minimum: 0
+        name: end_time
+        type: integer
       produces:
       - application/json
       responses:
@@ -248,6 +376,45 @@ paths:
       summary: Get trader details
       tags:
       - leaderboard
+  /api/v1/stats:
+    get:
+      consumes:
+      - application/json
+      description: Returns platform-wide statistics including volume, traders, and
+        rankings
+      parameters:
+      - description: Start time (Unix timestamp in seconds)
+        in: query
+        minimum: 0
+        name: start_time
+        type: integer
+      - description: End time (Unix timestamp in seconds)
+        in: query
+        minimum: 0
+        name: end_time
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Statistics retrieved successfully
+          schema:
+            $ref: '#/definitions/dtos.StatsResponse'
+        "400":
+          description: Invalid request parameters
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Failed to get statistics
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get platform statistics
+      tags:
+      - stats
   /sync:
     post:
       consumes:
