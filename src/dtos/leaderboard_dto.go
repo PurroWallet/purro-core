@@ -6,18 +6,18 @@ package dtos
 
 // LeaderboardRequest represents request parameters for leaderboard
 type LeaderboardRequest struct {
-	Timeframe       string  `json:"timeframe"`                  // "24h", "7d"
 	Page            int     `json:"page"`                       // Page number (default: 1)
 	Limit           int     `json:"limit"`                      // Records per page (default: 10, max: 50)
 	MinVolume       float64 `json:"min_volume,omitempty"`       // Filter by minimum volume
 	MinTransactions int     `json:"min_transactions,omitempty"` // Filter by minimum transactions
-	StartTimestamp  int64   `json:"start_timestamp,omitempty"`  // Filter by start timestamp (Unix epoch)
-	EndTimestamp    int64   `json:"end_timestamp,omitempty"`    // Filter by end timestamp (Unix epoch)
+	StartTime       int64   `json:"start_time,omitempty"`       // Filter by start time (Unix timestamp in seconds)
+	EndTime         int64   `json:"end_time,omitempty"`         // Filter by end time (Unix timestamp in seconds)
 }
 
 // LeaderboardResponse represents the complete leaderboard response
 type LeaderboardResponse struct {
-	Timeframe  string          `json:"timeframe"`
+	StartTime  int64           `json:"start_time"` // Start time of the period (Unix timestamp)
+	EndTime    int64           `json:"end_time"`   // End time of the period (Unix timestamp)
 	Rankings   []TraderRanking `json:"rankings"`
 	Pagination PaginationInfo  `json:"pagination"`
 	SyncInfo   SyncInfo        `json:"sync_info"`
@@ -54,6 +54,8 @@ type TraderDetailResponse struct {
 	Tokens         int                  `json:"tokens"`
 	PointBreakdown PointBreakdown       `json:"point_breakdown"`
 	RecentActivity []SwapTransactionDTO `json:"recent_activity,omitempty"`
+	StartTime      int64                `json:"start_time"` // Start time of the period (Unix timestamp)
+	EndTime        int64                `json:"end_time"`   // End time of the period (Unix timestamp)
 }
 
 // PointBreakdown shows how points were calculated

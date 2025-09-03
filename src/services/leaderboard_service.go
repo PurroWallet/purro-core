@@ -34,9 +34,6 @@ func NewLeaderboardService(etherscanAPI *api.EtherscanAPI, directSwapService *Di
 // GetLeaderboard gets trader leaderboard with ranking
 func (s *LeaderboardService) GetLeaderboard(ctx context.Context, req *dtos.LeaderboardRequest) (*dtos.LeaderboardResponse, error) {
 	// Validate inputs
-	if req.Timeframe != "24h" && req.Timeframe != "7d" {
-		req.Timeframe = "24h"
-	}
 	if req.Page < 1 {
 		req.Page = 1
 	}
@@ -44,8 +41,11 @@ func (s *LeaderboardService) GetLeaderboard(ctx context.Context, req *dtos.Leade
 		req.Limit = 10
 	}
 
+	// Default to 24h timeframe for backward compatibility
+	timeframe := "24h"
+
 	// Step 1: Discover active traders from token transfers
-	activeAddresses, err := s.discoverActiveTraders(ctx, req.Timeframe)
+	activeAddresses, err := s.discoverActiveTraders(ctx, timeframe)
 	if err != nil {
 		return nil, fmt.Errorf("failed to discover active traders: %w", err)
 	}
@@ -55,7 +55,7 @@ func (s *LeaderboardService) GetLeaderboard(ctx context.Context, req *dtos.Leade
 	// Step 2: Calculate swap volume and points for each address
 	var rankings []dtos.TraderRanking
 	for _, address := range activeAddresses {
-		ranking, err := s.calculateTraderRanking(ctx, address, req.Timeframe)
+		ranking, err := s.calculateTraderRanking(ctx, address, timeframe)
 		if err != nil {
 			fmt.Printf("Failed to calculate ranking for %s: %v\n", address, err)
 			continue
@@ -104,10 +104,13 @@ func (s *LeaderboardService) GetLeaderboard(ctx context.Context, req *dtos.Leade
 		HasPrev:    req.Page > 1,
 	}
 
+	// Set sync info and return result
 	return &dtos.LeaderboardResponse{
-		Timeframe:  req.Timeframe,
 		Rankings:   rankings,
 		Pagination: pagination,
+		SyncInfo:   dtos.SyncInfo{}, // Empty sync info for this legacy service
+		StartTime:  0,               // We don't have actual timestamps from this legacy service
+		EndTime:    0,               // We don't have actual timestamps from this legacy service
 	}, nil
 }
 
@@ -217,10 +220,13 @@ func (s *LeaderboardService) calculateTraderRanking(ctx context.Context, address
 
 // GetTraderDetail gets detailed information for a specific trader
 func (s *LeaderboardService) GetTraderDetail(ctx context.Context, address string, req *dtos.LeaderboardRequest) (*dtos.TraderDetailResponse, error) {
+	// Default to 24h timeframe for backward compatibility
+	timeframe := "24h"
+
 	// Get swap volume data
 	swapReq := &dtos.SwapVolumeRequest{
 		Address:   address,
-		Timeframe: req.Timeframe,
+		Timeframe: timeframe,
 		Page:      1,
 		Limit:     10, // Recent transactions for detail view
 	}
@@ -251,5 +257,7 @@ func (s *LeaderboardService) GetTraderDetail(ctx context.Context, address string
 		Tokens:         swapVolume.Summary.UniqueTokens,
 		PointBreakdown: breakdown,
 		RecentActivity: swapVolume.Transactions,
+		StartTime:      0, // We don't have actual timestamps from this legacy service
+		EndTime:        0, // We don't have actual timestamps from this legacy service
 	}, nil
 }

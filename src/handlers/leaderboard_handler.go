@@ -3,7 +3,6 @@ package handler
 import (
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/gorilla/mux"
 	"github.com/purro-wallet/purro-core/src/dtos"
@@ -36,15 +35,12 @@ func (h *LeaderboardHandler) RegisterRoutes(router *mux.Router) {
 // @Tags leaderboard
 // @Accept json
 // @Produce json
-// @Param timeframe query string false "Time period for leaderboard data" Enums(24h, 7d) default(24h)
 // @Param page query int false "Page number for pagination" minimum(1) default(1)
 // @Param limit query int false "Number of records per page" minimum(1) maximum(50) default(10)
 // @Param min_volume query number false "Filter by minimum volume in USD"
 // @Param min_transactions query int false "Filter by minimum number of transactions" minimum(1)
-// @Param start_time query string false "Filter by start time (RFC3339 format, converted to Unix timestamp)"
-// @Param end_time query string false "Filter by end time (RFC3339 format, converted to Unix timestamp)"
-// @Param start_timestamp query int false "Filter by start time (Unix timestamp in seconds)"
-// @Param end_timestamp query int false "Filter by end time (Unix timestamp in seconds)"
+// @Param start_time query int false "Start time (Unix timestamp in seconds)" minimum(0)
+// @Param end_time query int false "End time (Unix timestamp in seconds)" minimum(0)
 // @Success 200 {object} dtos.LeaderboardResponse "Leaderboard retrieved successfully"
 // @Failure 400 {object} map[string]string "Invalid request parameters"
 // @Failure 500 {object} map[string]string "Failed to get leaderboard"
@@ -74,11 +70,8 @@ func (h *LeaderboardHandler) GetLeaderboard(w http.ResponseWriter, r *http.Reque
 // @Accept json
 // @Produce json
 // @Param address path string true "Trader's wallet address" format(address)
-// @Param timeframe query string false "Time period for trader data" Enums(24h, 7d) default(24h)
-// @Param start_time query string false "Filter by start time (RFC3339 format, converted to Unix timestamp)"
-// @Param end_time query string false "Filter by end time (RFC3339 format, converted to Unix timestamp)"
-// @Param start_timestamp query int false "Filter by start time (Unix timestamp in seconds)"
-// @Param end_timestamp query int false "Filter by end time (Unix timestamp in seconds)"
+// @Param start_time query int false "Start time (Unix timestamp in seconds)" minimum(0)
+// @Param end_time query int false "End time (Unix timestamp in seconds)" minimum(0)
 // @Success 200 {object} dtos.TraderDetailResponse "Trader details retrieved successfully"
 // @Failure 400 {object} map[string]string "Invalid address format"
 // @Failure 500 {object} map[string]string "Failed to get trader details"
@@ -114,16 +107,6 @@ func (h *LeaderboardHandler) GetTraderDetail(w http.ResponseWriter, r *http.Requ
 // parseLeaderboardRequest parses query parameters into LeaderboardRequest
 func (h *LeaderboardHandler) parseLeaderboardRequest(r *http.Request) (*dtos.LeaderboardRequest, error) {
 	req := &dtos.LeaderboardRequest{}
-
-	// Parse timeframe (default: 24h)
-	timeframe := r.URL.Query().Get("timeframe")
-	if timeframe == "" {
-		req.Timeframe = "24h"
-	} else if timeframe == "24h" || timeframe == "7d" {
-		req.Timeframe = timeframe
-	} else {
-		req.Timeframe = "24h" // fallback to default
-	}
 
 	// Parse page (default: 1)
 	pageStr := r.URL.Query().Get("page")
@@ -168,37 +151,20 @@ func (h *LeaderboardHandler) parseLeaderboardRequest(r *http.Request) (*dtos.Lea
 		}
 	}
 
-	// Parse timestamp filters - handle RFC3339 format by converting to Unix timestamp
+	// Parse timestamp filters (Unix timestamp in seconds)
 	startTimeStr := r.URL.Query().Get("start_time")
 	if startTimeStr != "" {
-		startTime, err := time.Parse(time.RFC3339, startTimeStr)
+		startTime, err := strconv.ParseInt(startTimeStr, 10, 64)
 		if err == nil {
-			req.StartTimestamp = startTime.Unix()
+			req.StartTime = startTime
 		}
 	}
 
 	endTimeStr := r.URL.Query().Get("end_time")
 	if endTimeStr != "" {
-		endTime, err := time.Parse(time.RFC3339, endTimeStr)
+		endTime, err := strconv.ParseInt(endTimeStr, 10, 64)
 		if err == nil {
-			req.EndTimestamp = endTime.Unix()
-		}
-	}
-
-	// Parse unix epoch timestamp filters
-	startTimestampStr := r.URL.Query().Get("start_timestamp")
-	if startTimestampStr != "" {
-		startTimestamp, err := strconv.ParseInt(startTimestampStr, 10, 64)
-		if err == nil {
-			req.StartTimestamp = startTimestamp
-		}
-	}
-
-	endTimestampStr := r.URL.Query().Get("end_timestamp")
-	if endTimestampStr != "" {
-		endTimestamp, err := strconv.ParseInt(endTimestampStr, 10, 64)
-		if err == nil {
-			req.EndTimestamp = endTimestamp
+			req.EndTime = endTime
 		}
 	}
 

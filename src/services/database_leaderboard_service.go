@@ -33,9 +33,6 @@ func NewDatabaseLeaderboardService() *DatabaseLeaderboardService {
 // GetLeaderboard gets trader leaderboard with ranking from database
 func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dtos.LeaderboardRequest) (*dtos.LeaderboardResponse, error) {
 	// Validate inputs
-	if req.Timeframe != "1h" && req.Timeframe != "12h" && req.Timeframe != "24h" && req.Timeframe != "7d" {
-		req.Timeframe = "24h"
-	}
 	if req.Page < 1 {
 		req.Page = 1
 	}
@@ -47,29 +44,17 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 	var startTimestamp int64
 	endTimestamp := time.Now().Unix()
 
-	// If timestamp filters are provided, use them
-	if req.StartTimestamp > 0 {
-		startTimestamp = req.StartTimestamp
+	// If start time is provided, use it
+	if req.StartTime > 0 {
+		startTimestamp = req.StartTime
 	} else {
-		// Default timeframe-based calculation
-		now := time.Now().Unix()
-		switch req.Timeframe {
-		case "1h":
-			startTimestamp = now - (60 * 60) // 1 hour ago in seconds
-		case "12h":
-			startTimestamp = now - (12 * 60 * 60) // 12 hours ago in seconds
-		case "24h":
-			startTimestamp = now - (24 * 60 * 60) // 24 hours ago in seconds
-		case "7d":
-			startTimestamp = now - (7 * 24 * 60 * 60) // 7 days ago in seconds
-		default:
-			startTimestamp = now - (24 * 60 * 60) // Default to 24h
-		}
+		// Default to 24 hours ago
+		startTimestamp = time.Now().Unix() - (24 * 60 * 60)
 	}
 
 	// If end time is provided, use it
-	if req.EndTimestamp > 0 {
-		endTimestamp = req.EndTimestamp
+	if req.EndTime > 0 {
+		endTimestamp = req.EndTime
 	}
 
 	startDate := time.Unix(startTimestamp, 0)
@@ -180,10 +165,11 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 	}
 
 	return &dtos.LeaderboardResponse{
-		Timeframe:  req.Timeframe,
 		Rankings:   rankings,
 		Pagination: pagination,
 		SyncInfo:   syncInfo,
+		StartTime:  startTimestamp,
+		EndTime:    endTimestamp,
 	}, nil
 }
 
@@ -219,38 +205,21 @@ func (s *DatabaseLeaderboardService) getSyncInfo() (dtos.SyncInfo, error) {
 
 // GetTraderDetail gets detailed information for a specific trader from database
 func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, address string, req *dtos.LeaderboardRequest) (*dtos.TraderDetailResponse, error) {
-	// Validate timeframe
-	if req.Timeframe != "1h" && req.Timeframe != "12h" && req.Timeframe != "24h" && req.Timeframe != "7d" {
-		req.Timeframe = "24h"
-	}
-
 	// Calculate date range
 	var startTimestamp int64
 	endTimestamp := time.Now().Unix()
 
-	// If timestamp filters are provided, use them
-	if req.StartTimestamp > 0 {
-		startTimestamp = req.StartTimestamp
+	// If start time is provided, use it
+	if req.StartTime > 0 {
+		startTimestamp = req.StartTime
 	} else {
-		// Default timeframe-based calculation
-		now := time.Now().Unix()
-		switch req.Timeframe {
-		case "1h":
-			startTimestamp = now - (60 * 60) // 1 hour ago in seconds
-		case "12h":
-			startTimestamp = now - (12 * 60 * 60) // 12 hours ago in seconds
-		case "24h":
-			startTimestamp = now - (24 * 60 * 60) // 24 hours ago in seconds
-		case "7d":
-			startTimestamp = now - (7 * 24 * 60 * 60) // 7 days ago in seconds
-		default:
-			startTimestamp = now - (24 * 60 * 60) // Default to 24h
-		}
+		// Default to 24 hours ago
+		startTimestamp = time.Now().Unix() - (24 * 60 * 60)
 	}
 
 	// If end time is provided, use it
-	if req.EndTimestamp > 0 {
-		endTimestamp = req.EndTimestamp
+	if req.EndTime > 0 {
+		endTimestamp = req.EndTime
 	}
 
 	startDate := time.Unix(startTimestamp, 0)
@@ -383,5 +352,7 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 		Tokens:         userDetail.TotalUniqueTokens,
 		PointBreakdown: breakdown,
 		RecentActivity: recentActivity,
+		StartTime:      startTimestamp,
+		EndTime:        endTimestamp,
 	}, nil
 }

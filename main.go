@@ -51,10 +51,12 @@ func main() {
 	// Create services
 	newAggregatorSyncService := service.NewNewAggregatorSyncService(etherscanAPI)
 	databaseLeaderboardService := service.NewDatabaseLeaderboardService()
+	statsService := service.NewStatsService()
 
 	// Create handlers
 	syncHandler := handler.NewSyncHandler(newAggregatorSyncService)
 	leaderboardHandler := handler.NewLeaderboardHandler(databaseLeaderboardService)
+	statsHandler := handler.NewStatsHandler(statsService)
 
 	// Create router
 	r := mux.NewRouter()
@@ -65,6 +67,7 @@ func main() {
 	// Register routes to API v1 subrouter
 	syncHandler.RegisterRoutes(apiV1)
 	leaderboardHandler.RegisterRoutes(apiV1)
+	statsHandler.RegisterRoutes(apiV1)
 
 	// Also register routes to root for backward compatibility
 	syncHandler.RegisterRoutes(r)
@@ -114,6 +117,7 @@ func main() {
 		log.Printf("   GET  /sync/status - Sync status")
 		log.Printf("   GET  /leaderboard - Trading leaderboard")
 		log.Printf("   GET  /leaderboard/trader/{address} - Trader details")
+		log.Printf("   GET  /stats - Platform statistics")
 
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Failed to start server: %v", err)
