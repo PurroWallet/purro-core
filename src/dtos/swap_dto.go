@@ -56,19 +56,23 @@ type TokenVolume struct {
 
 // SwapTransactionDTO represents a single swap transaction for API response
 type SwapTransactionDTO struct {
-	Hash            string  `json:"hash"`
-	BlockNumber     int64   `json:"block_number"`
-	UserAddress     string  `json:"user_address"`
-	DEXAddress      string  `json:"dex_address"`
-	DEXName         string  `json:"dex_name"`
-	TokenInAddress  string  `json:"token_in_address"`
-	TokenOutAddress string  `json:"token_out_address"`
-	TokenInSymbol   string  `json:"token_in_symbol"`
-	TokenOutSymbol  string  `json:"token_out_symbol"`
-	AmountIn        string  `json:"amount_in"`
-	AmountOut       string  `json:"amount_out"`
-	VolumeUSD       float64 `json:"volume_usd"`
-	Timestamp       int64   `json:"timestamp"` // Unix timestamp
+	Hash             string  `json:"hash"`
+	BlockNumber      int64   `json:"block_number"`
+	UserAddress      string  `json:"user_address"`
+	DEXAddress       string  `json:"dex_address"`
+	DEXName          string  `json:"dex_name"`
+	TokenInAddress   string  `json:"token_in_address"`
+	TokenOutAddress  string  `json:"token_out_address"`
+	TokenInSymbol    string  `json:"token_in_symbol"`
+	TokenOutSymbol   string  `json:"token_out_symbol"`
+	AmountIn         string  `json:"amount_in"`          // Raw amount
+	AmountOut        string  `json:"amount_out"`         // Raw amount
+	AmountInDecimal  float64 `json:"amount_in_decimal"`  // Real amount (from DB)
+	AmountOutDecimal float64 `json:"amount_out_decimal"` // Real amount (from DB)
+	TokenInPriceUSD  float64 `json:"token_in_price_usd"` // Token IN price (from DB)
+	TokenOutPriceUSD float64 `json:"token_out_price_usd"` // Token OUT price (from DB)
+	VolumeUSD        float64 `json:"volume_usd"`
+	Timestamp        int64   `json:"timestamp"` // Unix timestamp
 }
 
 // SwapVolumePagination represents pagination info

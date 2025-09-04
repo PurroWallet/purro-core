@@ -350,23 +350,27 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 		Limit(10).
 		Find(&recentSwaps)
 
-	// Convert to DTOs
+	// Convert to DTOs - map trực tiếp từ database
 	var recentActivity []dtos.SwapTransactionDTO
 	for _, swap := range recentSwaps {
 		recentActivity = append(recentActivity, dtos.SwapTransactionDTO{
-			Hash:            swap.TxHash,
-			BlockNumber:     swap.BlockNumber,
-			UserAddress:     swap.UserAddress,
-			DEXAddress:      swap.DEXRouter,
-			DEXName:         swap.DEXName,
-			TokenInAddress:  swap.FromToken,
-			TokenOutAddress: swap.ToToken,
-			TokenInSymbol:   swap.FromSymbol,
-			TokenOutSymbol:  swap.ToSymbol,
-			AmountIn:        swap.AmountIn,
-			AmountOut:       swap.AmountOut,
-			VolumeUSD:       swap.VolumeUSD,
-			Timestamp:       swap.Timestamp, // Already Unix timestamp
+			Hash:             swap.TxHash,
+			BlockNumber:      swap.BlockNumber,
+			UserAddress:      swap.UserAddress,
+			DEXAddress:       swap.DEXRouter,
+			DEXName:          swap.DEXName,
+			TokenInAddress:   swap.FromToken,
+			TokenOutAddress:  swap.ToToken,
+			TokenInSymbol:    swap.FromSymbol,
+			TokenOutSymbol:   swap.ToSymbol,
+			AmountIn:         swap.AmountIn,         // Raw amount
+			AmountOut:        swap.AmountOut,        // Raw amount
+			AmountInDecimal:  swap.AmountInDecimal,  // Real amount (from DB)
+			AmountOutDecimal: swap.AmountOutDecimal, // Real amount (from DB)
+			TokenInPriceUSD:  swap.FromTokenPrice,   // Token IN price (from DB)
+			TokenOutPriceUSD: swap.ToTokenPrice,     // Token OUT price (from DB)
+			VolumeUSD:        swap.VolumeUSD,
+			Timestamp:        swap.Timestamp, // Already Unix timestamp
 		})
 	}
 

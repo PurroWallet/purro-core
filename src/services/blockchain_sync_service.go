@@ -216,19 +216,23 @@ func (s *BlockchainSyncService) detectSwapFromTransfers(transfers []dtos.TokenTr
 		dexRouter, _ := constants.GetDEXRouter(tokenIn.To)
 
 		return &dtos.SwapTransactionDTO{
-			Hash:            txHash,
-			BlockNumber:     blockNum,
-			UserAddress:     userAddress,
-			DEXAddress:      tokenIn.To,
-			DEXName:         dexRouter.Name,
-			TokenInAddress:  tokenIn.ContractAddress,
-			TokenOutAddress: tokenOut.ContractAddress,
-			TokenInSymbol:   tokenIn.TokenSymbol,
-			TokenOutSymbol:  tokenOut.TokenSymbol,
-			AmountIn:        tokenIn.Value,
-			AmountOut:       tokenOut.Value,
-			VolumeUSD:       s.estimateVolumeUSD(tokenIn, tokenOut),
-			Timestamp:       timestamp, // Use Unix timestamp directly
+			Hash:             txHash,
+			BlockNumber:      blockNum,
+			UserAddress:      userAddress,
+			DEXAddress:       tokenIn.To,
+			DEXName:          dexRouter.Name,
+			TokenInAddress:   tokenIn.ContractAddress,
+			TokenOutAddress:  tokenOut.ContractAddress,
+			TokenInSymbol:    tokenIn.TokenSymbol,
+			TokenOutSymbol:   tokenOut.TokenSymbol,
+			AmountIn:         tokenIn.Value,
+			AmountOut:        tokenOut.Value,
+			AmountInDecimal:  0,  // Not used in blockchain sync service
+			AmountOutDecimal: 0,  // Not used in blockchain sync service
+			TokenInPriceUSD:  0,  // Not used in blockchain sync service
+			TokenOutPriceUSD: 0,  // Not used in blockchain sync service
+			VolumeUSD:        s.estimateVolumeUSD(tokenIn, tokenOut),
+			Timestamp:        timestamp, // Use Unix timestamp directly
 		}
 	}
 

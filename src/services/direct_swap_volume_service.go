@@ -185,19 +185,23 @@ func (s *DirectSwapVolumeService) detectSwapFromTransfers(transfers []dtos.Token
 		dexRouter, _ := constants.GetDEXRouter(tokenIn.To)
 
 		return &dtos.SwapTransactionDTO{
-			Hash:            txHash,
-			BlockNumber:     blockNum,
-			UserAddress:     userAddress,
-			DEXAddress:      tokenIn.To,
-			DEXName:         dexRouter.Name,
-			TokenInAddress:  tokenIn.ContractAddress,
-			TokenOutAddress: tokenOut.ContractAddress,
-			TokenInSymbol:   tokenIn.TokenSymbol,
-			TokenOutSymbol:  tokenOut.TokenSymbol,
-			AmountIn:        tokenIn.Value,
-			AmountOut:       tokenOut.Value,
-			VolumeUSD:       s.estimateVolumeUSD(tokenIn, tokenOut),
-			Timestamp:       timestamp, // Use Unix timestamp directly
+			Hash:             txHash,
+			BlockNumber:      blockNum,
+			UserAddress:      userAddress,
+			DEXAddress:       tokenIn.To,
+			DEXName:          dexRouter.Name,
+			TokenInAddress:   tokenIn.ContractAddress,
+			TokenOutAddress:  tokenOut.ContractAddress,
+			TokenInSymbol:    tokenIn.TokenSymbol,
+			TokenOutSymbol:   tokenOut.TokenSymbol,
+			AmountIn:         tokenIn.Value,
+			AmountOut:        tokenOut.Value,
+			AmountInDecimal:  0,  // Not used in direct swap service
+			AmountOutDecimal: 0,  // Not used in direct swap service
+			TokenInPriceUSD:  0,  // Not used in direct swap service
+			TokenOutPriceUSD: 0,  // Not used in direct swap service
+			VolumeUSD:        s.estimateVolumeUSD(tokenIn, tokenOut),
+			Timestamp:        timestamp, // Use Unix timestamp directly
 		}
 	}
 

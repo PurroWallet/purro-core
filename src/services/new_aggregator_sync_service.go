@@ -458,19 +458,23 @@ func (s *NewAggregatorSyncService) createSwapFromTokenTransfers(txHash, userAddr
 	timestamp, _ := strconv.ParseInt(firstTransfer.TimeStamp, 10, 64)
 
 	return &dtos.SwapTransactionDTO{
-		Hash:            txHash,
-		BlockNumber:     blockNum,
-		UserAddress:     userAddress,
-		DEXAddress:      constants.AGGREGATOR_ADDRESS,
-		DEXName:         constants.AGGREGATOR_NAME,
-		TokenInAddress:  tokenInfo.FromToken,
-		TokenOutAddress: tokenInfo.ToToken,
-		TokenInSymbol:   tokenInfo.FromSymbol,
-		TokenOutSymbol:  tokenInfo.ToSymbol,
-		AmountIn:        tokenInfo.AmountIn,
-		AmountOut:       tokenInfo.AmountOut,
-		VolumeUSD:       s.calculateVolumeUSD(tokenInfo),
-		Timestamp:       timestamp,
+		Hash:             txHash,
+		BlockNumber:      blockNum,
+		UserAddress:      userAddress,
+		DEXAddress:       constants.AGGREGATOR_ADDRESS,
+		DEXName:          constants.AGGREGATOR_NAME,
+		TokenInAddress:   tokenInfo.FromToken,
+		TokenOutAddress:  tokenInfo.ToToken,
+		TokenInSymbol:    tokenInfo.FromSymbol,
+		TokenOutSymbol:   tokenInfo.ToSymbol,
+		AmountIn:         tokenInfo.AmountIn,
+		AmountOut:        tokenInfo.AmountOut,
+		AmountInDecimal:  0,  // Not used in sync service
+		AmountOutDecimal: 0,  // Not used in sync service
+		TokenInPriceUSD:  0,  // Not used in sync service
+		TokenOutPriceUSD: 0,  // Not used in sync service
+		VolumeUSD:        s.calculateVolumeUSD(tokenInfo),
+		Timestamp:        timestamp,
 	}
 }
 
@@ -1008,19 +1012,23 @@ func (s *NewAggregatorSyncService) createSwapFromFeePayment(internalTx dtos.Inte
 	timestamp, _ := strconv.ParseInt(internalTx.TimeStamp, 10, 64)
 
 	return &dtos.SwapTransactionDTO{
-		Hash:            internalTx.Hash,
-		BlockNumber:     blockNum,
-		UserAddress:     userAddress,
-		DEXAddress:      constants.AGGREGATOR_ADDRESS,
-		DEXName:         constants.AGGREGATOR_NAME,
-		TokenInAddress:  tokenInfo.FromToken,
-		TokenOutAddress: tokenInfo.ToToken,
-		TokenInSymbol:   tokenInfo.FromSymbol,
-		TokenOutSymbol:  tokenInfo.ToSymbol,
-		AmountIn:        tokenInfo.AmountIn,
-		AmountOut:       tokenInfo.AmountOut,
-		VolumeUSD:       s.calculateVolumeUSD(tokenInfo),
-		Timestamp:       timestamp, // Use Unix timestamp directly
+		Hash:             internalTx.Hash,
+		BlockNumber:      blockNum,
+		UserAddress:      userAddress,
+		DEXAddress:       constants.AGGREGATOR_ADDRESS,
+		DEXName:          constants.AGGREGATOR_NAME,
+		TokenInAddress:   tokenInfo.FromToken,
+		TokenOutAddress:  tokenInfo.ToToken,
+		TokenInSymbol:    tokenInfo.FromSymbol,
+		TokenOutSymbol:   tokenInfo.ToSymbol,
+		AmountIn:         tokenInfo.AmountIn,
+		AmountOut:        tokenInfo.AmountOut,
+		AmountInDecimal:  0,  // Not used in sync service
+		AmountOutDecimal: 0,  // Not used in sync service
+		TokenInPriceUSD:  0,  // Not used in sync service
+		TokenOutPriceUSD: 0,  // Not used in sync service
+		VolumeUSD:        s.calculateVolumeUSD(tokenInfo),
+		Timestamp:        timestamp, // Use Unix timestamp directly
 	}
 }
 
