@@ -46,7 +46,11 @@ func main() {
 	log.Println("✅ Setting up services and handlers...")
 
 	// Create external APIs
-	etherscanAPI := api.NewEtherscanAPI("Z5WQGAAF4NZVUNPVVRKJ5IJHFDYP6S1ZB3")
+	etherscanAPIKeys := os.Getenv("ETHERSCAN_API_KEYS")
+	if etherscanAPIKeys == "" {
+		log.Fatalf("ETHERSCAN_API_KEYS environment variable is required")
+	}
+	etherscanAPI := api.NewEtherscanAPI(etherscanAPIKeys)
 
 	// Create services
 	newAggregatorSyncService := service.NewNewAggregatorSyncService(etherscanAPI)

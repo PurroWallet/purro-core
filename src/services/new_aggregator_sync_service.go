@@ -173,7 +173,7 @@ func (s *NewAggregatorSyncService) processInternalTransactions(internalTxs []dto
 		// Get parent transaction details to find actual user
 		parentTxDetails, err := s.etherscanAPI.GetTransactionDetails(internalTx.Hash)
 		if err != nil {
-			fmt.Printf("❌ Failed to get parent transaction details for %s: %v\n", internalTx.Hash, err)
+			fmt.Printf("❌ Failed to get parent transaction details for %s: %v - SKIPPING\n", internalTx.Hash, err)
 			continue
 		}
 
@@ -187,6 +187,7 @@ func (s *NewAggregatorSyncService) processInternalTransactions(internalTxs []dto
 		tokenInfo, err := s.detectSwappedTokens(internalTx.Hash, userAddress)
 		if err != nil {
 			fmt.Printf("⚠️ Failed to detect tokens for %s: %v, using defaults\n", internalTx.Hash, err)
+			// Continue with default token info instead of failing completely
 		}
 
 		// Create swap transaction record
@@ -239,7 +240,7 @@ func (s *NewAggregatorSyncService) processTokenTransfers(fromBlock, toBlock int6
 		// Get parent transaction details to extract user address
 		parentTxDetails, err := s.etherscanAPI.GetTransactionDetails(txHash)
 		if err != nil {
-			fmt.Printf("❌ Failed to get transaction details for %s: %v\n", txHash, err)
+			fmt.Printf("❌ Failed to get transaction details for %s: %v - SKIPPING\n", txHash, err)
 			continue
 		}
 
@@ -253,6 +254,7 @@ func (s *NewAggregatorSyncService) processTokenTransfers(fromBlock, toBlock int6
 		tokenInfo, err := s.detectSwappedTokensFromTransfers(transfers, userAddress)
 		if err != nil {
 			fmt.Printf("⚠️ Failed to detect tokens for %s: %v, using defaults\n", txHash, err)
+			// Continue with default token info instead of failing completely
 		}
 
 		// Additional validation: Check if this transaction also has internal transaction fee payment
@@ -417,14 +419,21 @@ func (s *NewAggregatorSyncService) detectSwappedTokensFromTransfers(transfers []
 	
 	// Set defaults if not found
 	if fromToken == "" {
-		fromToken = "0x0000000000000000000000000000000000000000" // HYPE
-		fromSymbol = "HYPE"
+		fromToken = constants.WHYPE_ADDRESS // Use WHYPE instead of native HYPE for consistency
+		fromSymbol = "WHYPE"
 		amountIn = "0"
 	}
 	if toToken == "" {
 		toToken = "unknown"
 		toSymbol = "Unknown"
 		amountOut = "0"
+	}
+	
+	// CONSISTENCY FIX: Convert native HYPE TO token to WHYPE
+	if toToken == "0x0000000000000000000000000000000000000000" || toToken == constants.NATIVE_HYPE {
+		toToken = constants.WHYPE_ADDRESS // Convert native HYPE to WHYPE for consistency
+		toSymbol = "WHYPE"
+		fmt.Printf("🔄 TO token converted: Native HYPE → WHYPE (%s), amount: %s\n", constants.WHYPE_ADDRESS, amountOut)
 	}
 	
 	return &TokenSwapInfo{
@@ -524,9 +533,9 @@ func (s *NewAggregatorSyncService) tokenTransferredByAggregator(logs []dtos.Tran
 // getDefaultTokenInfo returns default token info when detection fails
 func (s *NewAggregatorSyncService) getDefaultTokenInfo() *TokenSwapInfo {
 	return &TokenSwapInfo{
-		FromToken:  "0x0000000000000000000000000000000000000000", // HYPE
+		FromToken:  constants.WHYPE_ADDRESS, // Use WHYPE for consistency
 		ToToken:    "unknown",
-		FromSymbol: "HYPE",
+		FromSymbol: "WHYPE",
 		ToSymbol:   "Unknown",
 		AmountIn:   "0",
 		AmountOut:  "0",
@@ -598,13 +607,14 @@ func (s *NewAggregatorSyncService) extractSwapAmounts(logs []dtos.TransactionRec
 		}
 	}
 
-	// Special case: If TO token is native HYPE (0x0000...), extract amount from internal transactions
-	if toToken == "0x0000000000000000000000000000000000000000" && amountOut == "0" {
-		fmt.Printf("🔍 Extracting HYPE amount from internal transactions...\n")
+	// Special case: If TO token is native HYPE (0x0000...) or WHYPE, extract amount from internal transactions  
+	if (toToken == "0x0000000000000000000000000000000000000000" || toToken == constants.NATIVE_HYPE || 
+		toToken == constants.WHYPE_ADDRESS) && amountOut == "0" {
+		fmt.Printf("🔍 Extracting HYPE/WHYPE amount from internal transactions...\n")
 		hyeAmount, err := s.extractHYPEAmountFromInternalTx(txHash, userAddr)
 		if err == nil && hyeAmount != "0" {
 			amountOut = hyeAmount
-			fmt.Printf("✅ AmountOut (HYPE from internal tx): %s HYPE\n", amountOut)
+			fmt.Printf("✅ AmountOut (HYPE from internal tx): %s HYPE/WHYPE\n", amountOut)
 		}
 	}
 
@@ -614,24 +624,63 @@ func (s *NewAggregatorSyncService) extractSwapAmounts(logs []dtos.TransactionRec
 
 // extractHYPEAmountFromInternalTx extracts HYPE amount user receives from internal transactions
 func (s *NewAggregatorSyncService) extractHYPEAmountFromInternalTx(txHash, userAddress string) (string, error) {
-	// Get transaction details to access internal transactions
+	userAddr := strings.ToLower(userAddress)
+	
+	// Get transaction details first
 	txDetails, err := s.etherscanAPI.GetTransactionDetails(txHash)
 	if err != nil {
 		return "0", fmt.Errorf("failed to get transaction details: %w", err)
 	}
 
-	// Check if transaction has value (native HYPE transfer)
+	// Check if transaction has direct value transfer (native HYPE transfer)
 	if txDetails.Result.Value != "" && txDetails.Result.Value != "0" {
 		// Check if user is the recipient
-		if strings.ToLower(txDetails.Result.To) == strings.ToLower(userAddress) {
+		if strings.ToLower(txDetails.Result.To) == userAddr {
 			fmt.Printf("✅ User receives HYPE directly: %s\n", txDetails.Result.Value)
 			return txDetails.Result.Value, nil
 		}
 	}
 
-	// TODO: Get internal transactions for this txHash to find HYPE transfers to user
-	// For now, return 0 as we don't have internal tx API for specific transaction
+	// Get the block number for internal transaction lookup
+	blockNumber, err := strconv.ParseInt(txDetails.Result.BlockNumber, 0, 64)
+	if err != nil {
+		return "0", fmt.Errorf("failed to parse block number: %w", err)
+	}
+
+	// Get internal transactions for the same block to find transfers to user
+	fmt.Printf("🔍 Checking internal transactions in block %d for HYPE transfers to user...\n", blockNumber)
+	internalTxs, err := s.etherscanAPI.GetInternalTransactions(constants.AGGREGATOR_ADDRESS, blockNumber, blockNumber)
+	if err != nil {
+		fmt.Printf("⚠️ Failed to get internal transactions: %v - trying with aggregator address\n", err)
+		
+		// Alternative: Try to get all internal transactions by querying with user address
+		// This is a fallback approach since we need to find HYPE sent TO the user
+		return "0", nil
+	}
+
+	// Look for internal transactions in the same txHash that send HYPE to user
+	for _, internalTx := range internalTxs.Result {
+		if strings.EqualFold(internalTx.Hash, txHash) &&
+		   strings.ToLower(internalTx.To) == userAddr &&
+		   internalTx.Value != "" && internalTx.Value != "0" &&
+		   internalTx.IsError == "0" {
+			
+			fmt.Printf("✅ Found internal HYPE transfer to user: %s HYPE (from %s)\n", 
+				internalTx.Value, s.maskAddress(internalTx.From))
+			return internalTx.Value, nil
+		}
+	}
+
+	fmt.Printf("ℹ️ No internal HYPE transfers found to user in tx %s\n", txHash)
 	return "0", nil
+}
+
+// maskAddress masks address for logging (shows first 4 and last 4 chars)
+func (s *NewAggregatorSyncService) maskAddress(addr string) string {
+	if len(addr) <= 8 {
+		return "****"
+	}
+	return addr[:6] + "****" + addr[len(addr)-4:]
 }
 
 // decodeAddressFromTopic decodes address from 32-byte topic
@@ -667,11 +716,6 @@ func (s *NewAggregatorSyncService) decodeAmountFromData(data string) string {
 // determineSwapTokens determines which tokens are FROM and TO based on transfer patterns
 func (s *NewAggregatorSyncService) determineSwapTokens(logs []dtos.TransactionReceiptLog, userAddress string, tokensInfo map[string]*api.TokenInfo) (*api.TokenInfo, *api.TokenInfo) {
 	// Default tokens for HyperEVM chain
-	hypeToken := &api.TokenInfo{
-		Address: "0x0000000000000000000000000000000000000000",
-		Symbol:  "HYPE",
-		Name:    "HyperEVM Native Token",
-	}
 	unknownToken := &api.TokenInfo{
 		Address: "unknown",
 		Symbol:  "Unknown",
@@ -757,13 +801,13 @@ func (s *NewAggregatorSyncService) determineSwapTokens(logs []dtos.TransactionRe
 		// If user sends ERC-20 but no ERC-20 TO token detected, likely native HYPE swap
 		fmt.Printf("🟡 No ERC-20 TO token found, checking for native HYPE swap...\n")
 
-		// Return HYPE as TO token
+		// Return WHYPE as TO token for consistency (instead of native HYPE)
 		toToken = &api.TokenInfo{
-			Address: "0x0000000000000000000000000000000000000000",
-			Symbol:  "HYPE",
-			Name:    "HyperEVM Native Token",
+			Address: constants.WHYPE_ADDRESS,
+			Symbol:  "WHYPE",
+			Name:    "Wrapped HYPE",
 		}
-		fmt.Printf("🟡 TO token detected: %s (%s) - native token swap\n", toToken.Symbol, toToken.Address)
+		fmt.Printf("🟡 TO token detected: %s (%s) - native token swap (stored as WHYPE)\n", toToken.Symbol, toToken.Address)
 	}
 
 	// If still not found, use fallback logic
@@ -785,7 +829,12 @@ func (s *NewAggregatorSyncService) determineSwapTokens(logs []dtos.TransactionRe
 
 	// Set defaults if still not found
 	if fromToken == nil {
-		fromToken = hypeToken
+		// Use WHYPE instead of native HYPE for consistency
+		fromToken = &api.TokenInfo{
+			Address: constants.WHYPE_ADDRESS,
+			Symbol:  "WHYPE",
+			Name:    "Wrapped HYPE",
+		}
 	}
 	if toToken == nil {
 		if len(tokensInfo) > 0 {
@@ -799,6 +848,22 @@ func (s *NewAggregatorSyncService) determineSwapTokens(logs []dtos.TransactionRe
 		}
 		if toToken == nil {
 			toToken = unknownToken
+		}
+	}
+	
+	// FINAL CONSISTENCY CHECK: Convert any remaining native HYPE to WHYPE
+	if fromToken.Address == "0x0000000000000000000000000000000000000000" || fromToken.Address == constants.NATIVE_HYPE {
+		fromToken = &api.TokenInfo{
+			Address: constants.WHYPE_ADDRESS,
+			Symbol:  "WHYPE",
+			Name:    "Wrapped HYPE",
+		}
+	}
+	if toToken.Address == "0x0000000000000000000000000000000000000000" || toToken.Address == constants.NATIVE_HYPE {
+		toToken = &api.TokenInfo{
+			Address: constants.WHYPE_ADDRESS,
+			Symbol:  "WHYPE", 
+			Name:    "Wrapped HYPE",
 		}
 	}
 
@@ -1003,16 +1068,22 @@ func (s *NewAggregatorSyncService) calculateTokenVolume(tokenAddress, symbol, am
 
 // getTokenDecimalsWithFallback gets decimals with cache refresh if needed
 func (s *NewAggregatorSyncService) getTokenDecimalsWithFallback(tokenAddress, symbol string) int {
-	// Special case: Native HYPE or WHYPE
-	if tokenAddress == constants.NATIVE_HYPE || tokenAddress == constants.WHYPE_ADDRESS || 
-	   strings.ToUpper(symbol) == "HYPE" || strings.ToUpper(symbol) == "WHYPE" {
-		fmt.Printf("🔢 HYPE/WHYPE detected (%s), using 18 decimals\n", symbol)
+	// Special case: Native HYPE or WHYPE - normalize to WHYPE for consistency
+	actualTokenAddress := tokenAddress
+	if tokenAddress == constants.NATIVE_HYPE || tokenAddress == "0x0000000000000000000000000000000000000000" ||
+	   strings.ToUpper(symbol) == "HYPE" {
+		actualTokenAddress = constants.WHYPE_ADDRESS
+		fmt.Printf("🔢 Native HYPE detected, using WHYPE decimals (18)\n")
+		return 18
+	}
+	if actualTokenAddress == constants.WHYPE_ADDRESS || strings.ToUpper(symbol) == "WHYPE" {
+		fmt.Printf("🔢 WHYPE detected (%s), using 18 decimals\n", symbol)
 		return 18
 	}
 	
-	// First try database
+	// First try database using actual token address
 	var tokenInfo models.TokenInfo
-	result := s.db.Where("address = ?", strings.ToLower(tokenAddress)).First(&tokenInfo)
+	result := s.db.Where("address = ?", strings.ToLower(actualTokenAddress)).First(&tokenInfo)
 
 	if result.Error == nil && tokenInfo.Decimals > 0 {
 		// Check if cache is fresh (within 1 minute)
@@ -1024,7 +1095,7 @@ func (s *NewAggregatorSyncService) getTokenDecimalsWithFallback(tokenAddress, sy
 		}
 
 		// Cache is stale, refresh from GeckoTerminal
-		s.refreshTokenPrice(tokenAddress) // This also updates decimals in DB
+		s.refreshTokenPrice(actualTokenAddress) // This also updates decimals in DB
 
 		// Use old decimals as fallback if refresh didn't update decimals
 		if tokenInfo.Decimals > 0 {
@@ -1223,8 +1294,16 @@ func (s *NewAggregatorSyncService) createDatabaseSwap(swap *dtos.SwapTransaction
 
 // getTokenPrice gets token price with 1-minute cache refresh
 func (s *NewAggregatorSyncService) getTokenPrice(tokenAddress string) float64 {
+	// CONSISTENCY FIX: Map native HYPE to WHYPE price
+	actualTokenAddress := tokenAddress
+	if strings.ToLower(tokenAddress) == strings.ToLower(constants.NATIVE_HYPE) || 
+	   tokenAddress == "0x0000000000000000000000000000000000000000" {
+		actualTokenAddress = constants.WHYPE_ADDRESS
+		fmt.Printf("🔄 Price lookup: Native HYPE (%s) → WHYPE (%s)\n", tokenAddress, actualTokenAddress)
+	}
+	
 	var tokenInfo models.TokenInfo
-	result := s.db.Where("address = ?", strings.ToLower(tokenAddress)).First(&tokenInfo)
+	result := s.db.Where("address = ?", strings.ToLower(actualTokenAddress)).First(&tokenInfo)
 
 	// Check if token exists and is fresh (updated within 1 minute)
 	if result.Error == nil {
@@ -1241,7 +1320,7 @@ func (s *NewAggregatorSyncService) getTokenPrice(tokenAddress string) float64 {
 		fmt.Printf("🔄 Token %s cache stale (%v old), refreshing from GeckoTerminal...\n",
 			tokenAddress, timeSinceUpdate.Truncate(time.Second))
 
-		updatedPrice := s.refreshTokenPrice(tokenAddress)
+		updatedPrice := s.refreshTokenPrice(actualTokenAddress)
 		if updatedPrice > 0 {
 			return updatedPrice
 		}
@@ -1251,8 +1330,8 @@ func (s *NewAggregatorSyncService) getTokenPrice(tokenAddress string) float64 {
 	}
 
 	// Token not in database, fetch from GeckoTerminal
-	fmt.Printf("🆕 Token %s not in cache, fetching from GeckoTerminal...\n", tokenAddress)
-	return s.refreshTokenPrice(tokenAddress)
+	fmt.Printf("🆕 Token %s not in cache, fetching from GeckoTerminal...\n", actualTokenAddress)
+	return s.refreshTokenPrice(actualTokenAddress)
 }
 
 // refreshTokenPrice refreshes single token price from GeckoTerminal

@@ -3,25 +3,18 @@ package api
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 
 	"github.com/purro-wallet/purro-core/src/dtos"
 )
 
 // GetInternalTransactions gets internal transactions for fee recipient address
 func (e *EtherscanAPI) GetInternalTransactions(address string, fromBlock, toBlock int64) (*dtos.InternalTransactionResponse, error) {
-	url := fmt.Sprintf("%s?chainid=%s&module=account&action=txlistinternal&address=%s&startblock=%d&endblock=%d&page=1&offset=100&sort=desc&apikey=%s",
-		e.baseURL, e.chainID, address, fromBlock, toBlock, e.apiKey)
-
-	resp, err := e.client.Get(url)
+	endpoint := fmt.Sprintf("?chainid=%s&module=account&action=txlistinternal&address=%s&startblock=%d&endblock=%d&page=1&offset=100&sort=desc",
+		e.chainID, address, fromBlock, toBlock)
+	
+	body, err := e.makeRequestWithKeyRotation(endpoint, 3)
 	if err != nil {
 		return nil, fmt.Errorf("failed to make request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
 	var response dtos.InternalTransactionResponse
@@ -39,43 +32,54 @@ func (e *EtherscanAPI) GetInternalTransactions(address string, fromBlock, toBloc
 
 // GetTransactionDetails gets transaction details by hash
 func (e *EtherscanAPI) GetTransactionDetails(txHash string) (*dtos.TransactionDetailsResponse, error) {
-	url := fmt.Sprintf("%s?chainid=%s&module=proxy&action=eth_getTransactionByHash&txhash=%s&apikey=%s",
-		e.baseURL, e.chainID, txHash, e.apiKey)
-
-	resp, err := e.client.Get(url)
+	endpoint := fmt.Sprintf("?chainid=%s&module=proxy&action=eth_getTransactionByHash&txhash=%s", e.chainID, txHash)
+	
+	body, err := e.makeRequestWithKeyRotation(endpoint, 3)
 	if err != nil {
 		return nil, fmt.Errorf("failed to make request: %w", err)
 	}
-	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
+	// First parse into a flexible structure to handle both object and string results
+	var rawResponse struct {
+		Status  string          `json:"status"`
+		Message string          `json:"message"`
+		Result  json.RawMessage `json:"result"`
 	}
 
-	var response dtos.TransactionDetailsResponse
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &rawResponse)
 	if err != nil {
-		return nil, fmt.Errorf("failed to unmarshal transaction details response: %w", err)
+		return nil, fmt.Errorf("failed to unmarshal raw response: %w", err)
 	}
 
-	return &response, nil
+	// Check if result is null (transaction not found)
+	if string(rawResponse.Result) == "null" {
+		return nil, fmt.Errorf("transaction not found: %s", txHash)
+	}
+
+	// Try to parse result as TransactionDetails object
+	var transactionDetails dtos.TransactionDetails
+	err = json.Unmarshal(rawResponse.Result, &transactionDetails)
+	if err != nil {
+		// If it fails, result might be a string (error case)
+		var resultString string
+		if json.Unmarshal(rawResponse.Result, &resultString) == nil {
+			return nil, fmt.Errorf("API returned error for transaction %s: %s", txHash, resultString)
+		}
+		return nil, fmt.Errorf("failed to parse transaction details for %s: %w", txHash, err)
+	}
+
+	return &dtos.TransactionDetailsResponse{
+		Result: transactionDetails,
+	}, nil
 }
 
 // GetTransactionReceipt gets transaction receipt by hash to analyze logs
 func (e *EtherscanAPI) GetTransactionReceipt(txHash string) (*dtos.TransactionReceiptResponse, error) {
-	url := fmt.Sprintf("%s?chainid=%s&module=proxy&action=eth_getTransactionReceipt&txhash=%s&apikey=%s",
-		e.baseURL, e.chainID, txHash, e.apiKey)
-
-	resp, err := e.client.Get(url)
+	endpoint := fmt.Sprintf("?chainid=%s&module=proxy&action=eth_getTransactionReceipt&txhash=%s", e.chainID, txHash)
+	
+	body, err := e.makeRequestWithKeyRotation(endpoint, 3)
 	if err != nil {
 		return nil, fmt.Errorf("failed to make request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
 	var response dtos.TransactionReceiptResponse
