@@ -23,7 +23,7 @@ func InitDatabase(config config.DatabaseConfig) error {
 
 	var err error
 	DB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Warn), // Only show warnings and errors (including SLOW SQL)
+		Logger: logger.Default.LogMode(logger.Info), // Only show warnings and errors (including SLOW SQL)
 		NowFunc: func() time.Time {
 			return time.Now().UTC()
 		},
