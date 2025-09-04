@@ -37,7 +37,7 @@ func (h *SyncHandler) RegisterRoutes(router *mux.Router) {
 // @Produce json
 // @Success 200 {object} map[string]interface{} "Sync completed successfully"
 // @Failure 500 {object} map[string]string "Sync failed"
-// @Router /sync [post]
+// @Router /api/v1/sync [post]
 func (h *SyncHandler) SyncBlockchainData(w http.ResponseWriter, r *http.Request) {
 	// Execute aggregator sync
 	err := h.syncService.SyncAggregatorData(r.Context())
@@ -60,7 +60,7 @@ func (h *SyncHandler) SyncBlockchainData(w http.ResponseWriter, r *http.Request)
 // @Produce json
 // @Success 200 {object} map[string]interface{} "Sync status retrieved successfully"
 // @Failure 500 {object} map[string]string "Failed to get sync status"
-// @Router /sync/status [get]
+// @Router /api/v1/sync/status [get]
 func (h *SyncHandler) GetSyncStatus(w http.ResponseWriter, r *http.Request) {
 	status, err := h.syncService.GetSyncStatus(r.Context())
 	if err != nil {

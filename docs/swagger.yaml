@@ -415,7 +415,7 @@ paths:
       summary: Get platform statistics
       tags:
       - stats
-  /sync:
+  /api/v1/sync:
     post:
       consumes:
       - application/json
@@ -437,7 +437,7 @@ paths:
       summary: Sync blockchain data
       tags:
       - sync
-  /sync/status:
+  /api/v1/sync/status:
     get:
       consumes:
       - application/json

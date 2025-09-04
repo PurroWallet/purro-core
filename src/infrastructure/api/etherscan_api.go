@@ -61,34 +61,18 @@ func (e *EtherscanAPI) GetLatestBlockNumber() (int64, error) {
 	return blockNumber, nil
 }
 
-// GetAllTokenTransfersInRange gets all token transfers in a block range (no specific address)
-// Note: This is a workaround since Etherscan requires an address. We'll scan all known DEX addresses.
+// GetAllTokenTransfersInRange gets token transfers for the specific aggregator contract
+// Focus on transfers involving the aggregator contract: 0x744489Ee3d540777A66f2cf297479745e0852f7A
 func (e *EtherscanAPI) GetAllTokenTransfersInRange(fromBlock, toBlock int64) (*dtos.TokenTransferResponse, error) {
-	// Get all DEX router addresses from constants
-	allDEXRouters := constants.GetAllDEXRouters()
-	var dexAddresses []string
-	for _, router := range allDEXRouters {
-		dexAddresses = append(dexAddresses, router.Address)
+	// Only scan transfers for the specific aggregator contract
+	aggregatorAddress := constants.AGGREGATOR_ADDRESS
+	
+	transfers, err := e.GetTokenTransferEvents(aggregatorAddress, fromBlock, toBlock)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get token transfers for aggregator %s: %w", aggregatorAddress, err)
 	}
 
-	var allTransfers []dtos.TokenTransferEvent
-
-	// Get transfers for each DEX address to discover active traders
-	for _, dexAddress := range dexAddresses {
-		transfers, err := e.GetTokenTransferEvents(dexAddress, fromBlock, toBlock)
-		if err != nil {
-			continue
-		}
-
-		// Add all transfers from this DEX
-		allTransfers = append(allTransfers, transfers.Result...)
-	}
-
-	return &dtos.TokenTransferResponse{
-		Status:  "1",
-		Message: "OK",
-		Result:  allTransfers,
-	}, nil
+	return transfers, nil
 }
 
 // GetNormalTransactions gets normal transactions for an address

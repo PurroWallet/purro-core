@@ -227,7 +227,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/sync": {
+        "/api/v1/sync": {
             "post": {
                 "description": "Triggers blockchain data synchronization (used by cronjob)",
                 "consumes": [
@@ -260,7 +260,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/sync/status": {
+        "/api/v1/sync/status": {
             "get": {
                 "description": "Returns current blockchain synchronization status for monitoring",
                 "consumes": [
