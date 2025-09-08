@@ -60,6 +60,8 @@ func (h *LeaderboardHandler) GetLeaderboard(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	utils.SetCacheHeaders(w)
+
 	utils.RespondWithJSON(w, http.StatusOK, leaderboard)
 }
 
@@ -100,6 +102,8 @@ func (h *LeaderboardHandler) GetTraderDetail(w http.ResponseWriter, r *http.Requ
 		utils.RespondWithError(w, http.StatusInternalServerError, "Failed to get trader detail: "+err.Error())
 		return
 	}
+
+	utils.SetCacheHeaders(w)
 
 	utils.RespondWithJSON(w, http.StatusOK, traderDetail)
 }

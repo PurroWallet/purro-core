@@ -75,5 +75,7 @@ func (h *StatsHandler) GetPlatformStats(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	utils.SetCacheHeaders(w)
+
 	utils.RespondWithJSON(w, http.StatusOK, stats)
 }
