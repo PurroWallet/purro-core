@@ -122,6 +122,107 @@ func (PriceHistory) TableName() string {
 	return "prices"
 }
 
+func (TradingWallet) TableName() string {
+	return "trading_wallets"
+}
+
+func (BotTrade) TableName() string {
+	return "bot_trades"
+}
+
+func (FundTransfer) TableName() string {
+	return "fund_transfers"
+}
+
+func (TradingConfig) TableName() string {
+	return "trading_configs"
+}
+
+// ====================
+// Trading Bot Models
+// ====================
+
+// TradingWallet represents a bot wallet for automated trading
+type TradingWallet struct {
+	ID                     string  `gorm:"primaryKey;type:uuid;default:gen_random_uuid()" json:"id"`
+	Address                string  `gorm:"type:varchar(42);unique;not null;index" json:"address"`
+	EncryptedPrivateKey    string  `gorm:"type:text;not null" json:"-"`                                    // Never expose in JSON
+	Balance                float64 `gorm:"type:decimal(20,8);default:0" json:"balance"`                   // ETH balance
+	IsActive               bool    `gorm:"default:true" json:"is_active"`                                  // Can be disabled
+	LastTradeTime          int64   `gorm:"index" json:"last_trade_time,omitempty"`                        // Unix timestamp
+	TotalTrades            int     `gorm:"default:0" json:"total_trades"`                                  // Number of trades made
+	TotalVolume            float64 `gorm:"type:decimal(20,8);default:0" json:"total_volume"`              // Total volume traded
+	TotalProfit            float64 `gorm:"type:decimal(20,8);default:0" json:"total_profit"`              // Total profit/loss
+	WinCount               int     `gorm:"default:0" json:"win_count"`                                     // Winning trades
+	LossCount              int     `gorm:"default:0" json:"loss_count"`                                    // Losing trades
+	CurrentStreak          int     `gorm:"default:0" json:"current_streak"`                               // Current win/loss streak (+ for wins, - for losses)
+	BestStreak             int     `gorm:"default:0" json:"best_streak"`                                   // Best winning streak
+	LastRebalanceTime      int64   `json:"last_rebalance_time,omitempty"`                                 // Last time funds were rebalanced
+	PendingRebalanceAmount float64 `gorm:"type:decimal(20,8);default:0" json:"pending_rebalance_amount"` // Amount waiting to be rebalanced
+	CreatedAt              int64   `gorm:"autoCreateTime:milli" json:"created_at"`
+	UpdatedAt              int64   `gorm:"autoUpdateTime:milli" json:"updated_at"`
+}
+
+// BotTrade represents individual trades made by trading bots
+type BotTrade struct {
+	ID          string  `gorm:"primaryKey;type:uuid;default:gen_random_uuid()" json:"id"`
+	WalletID    string  `gorm:"type:uuid;not null;index" json:"wallet_id"`
+	WalletAddr  string  `gorm:"type:varchar(42);not null;index" json:"wallet_address"` // Denormalized for easy queries
+	TokenPair   string  `gorm:"type:varchar(20);not null;index" json:"token_pair"`     // e.g., "ETH/USDT"
+	TradeType   string  `gorm:"type:varchar(4);not null" json:"trade_type"`            // "BUY" or "SELL"
+	Amount      float64 `gorm:"type:decimal(20,8);not null" json:"amount"`             // Amount traded
+	Price       float64 `gorm:"type:decimal(20,8);not null" json:"price"`              // Price at trade
+	TxHash      string  `gorm:"type:varchar(66);unique;index" json:"tx_hash"`          // Blockchain transaction hash
+	Status      string  `gorm:"type:varchar(10);not null;index" json:"status"`        // "PENDING", "SUCCESS", "FAILED"
+	GasUsed     int64   `json:"gas_used,omitempty"`                                    // Gas consumed
+	Profit      float64 `gorm:"type:decimal(20,8)" json:"profit,omitempty"`           // Profit/loss for this trade
+	Timestamp   int64   `gorm:"index;not null" json:"timestamp"`                      // When trade was executed (Unix timestamp)
+	BlockNumber int64   `gorm:"index" json:"block_number,omitempty"`                  // Block number where trade was mined
+	CreatedAt   int64   `gorm:"autoCreateTime:milli" json:"created_at"`
+
+	// Relationships
+	Wallet TradingWallet `gorm:"foreignKey:WalletID" json:"wallet,omitempty"`
+}
+
+// FundTransfer tracks transfers between wallets for rebalancing
+type FundTransfer struct {
+	ID           string  `gorm:"primaryKey;type:uuid;default:gen_random_uuid()" json:"id"`
+	FromWalletID string  `gorm:"type:uuid;not null;index" json:"from_wallet_id"`
+	ToWalletID   string  `gorm:"type:uuid;not null;index" json:"to_wallet_id"`
+	FromAddress  string  `gorm:"type:varchar(42);not null;index" json:"from_address"` // Denormalized
+	ToAddress    string  `gorm:"type:varchar(42);not null;index" json:"to_address"`   // Denormalized
+	Amount       float64 `gorm:"type:decimal(20,8);not null" json:"amount"`           // Amount transferred
+	TxHash       string  `gorm:"type:varchar(66);unique;index" json:"tx_hash"`        // Blockchain transaction hash
+	Status       string  `gorm:"type:varchar(10);not null;index" json:"status"`      // "PENDING", "SUCCESS", "FAILED"
+	GasUsed      int64   `json:"gas_used,omitempty"`                                  // Gas consumed
+	Reason       string  `gorm:"type:varchar(50)" json:"reason"`                      // "REBALANCE", "INITIAL_FUND"
+	Timestamp    int64   `gorm:"index;not null" json:"timestamp"`                    // When transfer was initiated (Unix timestamp)
+	CreatedAt    int64   `gorm:"autoCreateTime:milli" json:"created_at"`
+
+	// Relationships
+	FromWallet TradingWallet `gorm:"foreignKey:FromWalletID" json:"from_wallet,omitempty"`
+	ToWallet   TradingWallet `gorm:"foreignKey:ToWalletID" json:"to_wallet,omitempty"`
+}
+
+// TradingConfig stores bot configuration
+type TradingConfig struct {
+	ID                        uint    `gorm:"primaryKey;autoIncrement" json:"id"`
+	BotEnabled                bool    `gorm:"default:true" json:"bot_enabled"`                                              // Master switch
+	TradingIntervalMinSeconds int     `gorm:"default:30" json:"trading_interval_min_seconds"`                               // Min seconds between trades
+	TradingIntervalMaxSeconds int     `gorm:"default:300" json:"trading_interval_max_seconds"`                              // Max seconds between trades
+	MinTradeAmount            float64 `gorm:"type:decimal(20,8);default:0.1" json:"min_trade_amount"`                       // Min ETH per trade
+	MaxTradeAmount            float64 `gorm:"type:decimal(20,8);default:10" json:"max_trade_amount"`                        // Max ETH per trade
+	InitialWalletBalance      float64 `gorm:"type:decimal(20,8);default:100" json:"initial_wallet_balance"`                 // Starting balance for new wallets
+	MinBalanceThreshold       float64 `gorm:"type:decimal(20,8);default:1" json:"min_balance_threshold"`                    // Rebalance when below this
+	RebalanceAmount           float64 `gorm:"type:decimal(20,8);default:50" json:"rebalance_amount"`                        // Amount to transfer during rebalance
+	GasPriceGwei              int     `gorm:"default:20" json:"gas_price_gwei"`                                             // Gas price in Gwei
+	MaxActiveWallets          int     `gorm:"default:100" json:"max_active_wallets"`                                        // Max wallets that can trade
+	WinRateBias               float64 `gorm:"type:decimal(5,4);default:0.6" json:"win_rate_bias"`                           // Simulate 60% win rate
+	ProfitLossRatio           float64 `gorm:"type:decimal(5,4);default:1.5" json:"profit_loss_ratio"`                       // Winners gain 1.5x what losers lose
+	UpdatedAt                 int64   `gorm:"autoUpdateTime:milli" json:"updated_at"`
+	CreatedAt                 int64   `gorm:"autoCreateTime:milli" json:"created_at"`
+}
+
 // ====================
 // Index Definitions (GORM auto-creates these based on struct tags)
 // ====================
@@ -151,3 +252,29 @@ func (PriceHistory) TableName() string {
 //   - INDEX (blockchain)
 //   - INDEX (address)
 //   - INDEX (recorded_at)
+//
+// trading_wallets:
+//   - PRIMARY KEY (id) - UUID
+//   - UNIQUE INDEX (address) - Wallet address
+//   - INDEX (is_active) - For finding active wallets
+//   - INDEX (last_trade_time) - For scheduling trades
+//
+// bot_trades:
+//   - PRIMARY KEY (id) - UUID
+//   - INDEX (wallet_id) - Foreign key to trading_wallets
+//   - INDEX (wallet_addr) - For easy queries without joins
+//   - INDEX (token_pair) - For pair-specific queries
+//   - UNIQUE INDEX (tx_hash) - Blockchain transaction hash
+//   - INDEX (status) - Trade status queries
+//   - INDEX (timestamp) - Time-based queries
+//
+// fund_transfers:
+//   - PRIMARY KEY (id) - UUID
+//   - INDEX (from_wallet_id, to_wallet_id) - Transfer relationships
+//   - INDEX (from_address, to_address) - Address-based queries
+//   - UNIQUE INDEX (tx_hash) - Blockchain transaction hash
+//   - INDEX (status) - Transfer status queries
+//   - INDEX (timestamp) - Time-based queries
+//
+// trading_configs:
+//   - PRIMARY KEY (id) - Only one config record should exist

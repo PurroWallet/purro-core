@@ -56,11 +56,22 @@ func main() {
 	newAggregatorSyncService := service.NewNewAggregatorSyncService(etherscanAPI)
 	databaseLeaderboardService := service.NewDatabaseLeaderboardService()
 	statsService := service.NewStatsService()
+	
+	// Create WebSocket service
+	wsService := service.NewWebSocketService()
+	
+	// Create trading bot service
+	encryptionKey := os.Getenv("TRADING_BOT_ENCRYPTION_KEY")
+	if encryptionKey == "" {
+		encryptionKey = "default-encryption-key-change-in-production"
+	}
+	tradingBotService := service.NewTradingBotService(encryptionKey, wsService)
 
 	// Create handlers
 	syncHandler := handler.NewSyncHandler(newAggregatorSyncService)
 	leaderboardHandler := handler.NewLeaderboardHandler(databaseLeaderboardService)
 	statsHandler := handler.NewStatsHandler(statsService)
+	tradingBotHandler := handler.NewTradingBotHandler(tradingBotService, wsService)
 
 	// Create router
 	r := mux.NewRouter()
@@ -72,6 +83,7 @@ func main() {
 	syncHandler.RegisterRoutes(apiV1)
 	leaderboardHandler.RegisterRoutes(apiV1)
 	statsHandler.RegisterRoutes(apiV1)
+	tradingBotHandler.RegisterRoutes(apiV1)
 
 	// Also register routes to root for backward compatibility
 	syncHandler.RegisterRoutes(r)
@@ -113,6 +125,12 @@ func main() {
 
 	log.Printf("GORM Models ready. Database tables created successfully!")
 
+	// Initialize trading bot system
+	log.Println("🤖 Initializing trading bot system...")
+	if err := tradingBotService.InitializeTradingSystem(context.Background()); err != nil {
+		log.Printf("⚠️ Failed to initialize trading bot system: %v", err)
+	}
+
 	// Start server in a goroutine
 	go func() {
 		log.Printf("🚀 Server starting on port 8080...")
@@ -122,6 +140,13 @@ func main() {
 		log.Printf("   GET  /leaderboard - Trading leaderboard")
 		log.Printf("   GET  /leaderboard/trader/{address} - Trader details")
 		log.Printf("   GET  /stats - Platform statistics")
+		log.Printf("   🤖 Trading Bot API:")
+		log.Printf("   GET  /ws - WebSocket for real-time updates")
+		log.Printf("   POST /trading/start - Start trading bot")
+		log.Printf("   POST /trading/stop - Stop trading bot")
+		log.Printf("   GET  /trading/status - Trading bot status")
+		log.Printf("   GET  /wallets - Get trading wallets")
+		log.Printf("   GET  /trading/overview - Trading overview")
 
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Failed to start server: %v", err)

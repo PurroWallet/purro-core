@@ -3,6 +3,7 @@ package utils
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 )
 
 // Response represents a JSON response
@@ -44,4 +45,16 @@ func RespondWithError(w http.ResponseWriter, code int, message string) {
 	if err := json.NewEncoder(w).Encode(response); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// ParsePositiveInt parses a string to a positive integer
+func ParsePositiveInt(s string) (int, error) {
+	val, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, err
+	}
+	if val <= 0 {
+		return 0, strconv.ErrRange
+	}
+	return val, nil
 }

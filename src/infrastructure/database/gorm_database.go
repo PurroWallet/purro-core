@@ -67,6 +67,11 @@ func runMigrations() error {
 		&models.SwapTransaction{},
 		&models.TokenInfo{},
 		&models.PriceHistory{},
+		// Trading bot models
+		&models.TradingWallet{},
+		&models.BotTrade{},
+		&models.FundTransfer{},
+		&models.TradingConfig{},
 	)
 
 	if err != nil {
@@ -106,6 +111,28 @@ func createCustomIndexes() error {
 		ON swap_transactions(user_address, timestamp DESC)
 	`).Error; err != nil {
 		return fmt.Errorf("failed to create user activity index: %w", err)
+	}
+
+	// Trading bot specific indexes
+	if err := DB.Exec(`
+		CREATE INDEX IF NOT EXISTS idx_trading_wallets_active_last_trade 
+		ON trading_wallets(is_active, last_trade_time ASC)
+	`).Error; err != nil {
+		return fmt.Errorf("failed to create trading wallets scheduling index: %w", err)
+	}
+
+	if err := DB.Exec(`
+		CREATE INDEX IF NOT EXISTS idx_bot_trades_wallet_time 
+		ON bot_trades(wallet_addr, timestamp DESC)
+	`).Error; err != nil {
+		return fmt.Errorf("failed to create bot trades time index: %w", err)
+	}
+
+	if err := DB.Exec(`
+		CREATE INDEX IF NOT EXISTS idx_fund_transfers_wallet_time 
+		ON fund_transfers(from_address, to_address, timestamp DESC)
+	`).Error; err != nil {
+		return fmt.Errorf("failed to create fund transfers index: %w", err)
 	}
 
 	log.Println("✅ Custom database indexes created")
