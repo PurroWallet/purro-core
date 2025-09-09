@@ -13,7 +13,7 @@ type Response struct {
 }
 
 func SetCacheHeaders(w http.ResponseWriter) {
-	w.Header().Set("Cache-Control", "public, max-age=60, s-maxage=120, stale-while-revalidate=60")
+	w.Header().Set("Cache-Control", "public, max-age=60, s-maxage=120, stale-while-revalidate=30")
 }
 
 // RespondWithJSON sends a JSON response
