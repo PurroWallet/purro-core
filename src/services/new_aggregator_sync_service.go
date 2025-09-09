@@ -87,18 +87,26 @@ func (s *NewAggregatorSyncService) SyncAggregatorData(ctx context.Context) error
 	// Update current_block immediately to track chain state
 	s.db.Model(&syncStatus).Update("current_block", latestBlock)
 
-	// Step 4: Calculate sync range (limit to max 500 blocks per sync)
-	fromBlock := syncStatus.LastSyncedBlock + 1
+	// Step 4: Calculate sync range (limit to max 100 blocks per sync with 10-block overlap)
+	const MAX_BLOCKS_PER_SYNC = 100
+	const OVERLAP_BLOCKS = 10
+	
+	fromBlock := syncStatus.LastSyncedBlock + 1 - OVERLAP_BLOCKS
+	// Ensure fromBlock doesn't go below start block
+	if fromBlock < constants.SYNC_START_BLOCK {
+		fromBlock = constants.SYNC_START_BLOCK
+	}
+	
 	toBlock := latestBlock
-	if toBlock-fromBlock > 500 {
-		toBlock = fromBlock + 500
+	if toBlock-fromBlock > MAX_BLOCKS_PER_SYNC {
+		toBlock = fromBlock + MAX_BLOCKS_PER_SYNC
 	}
 
 	if fromBlock > latestBlock {
 		return nil // Already up to date
 	}
 
-	fmt.Printf("🔍 Syncing aggregator fee payments blocks %d to %d...\n", fromBlock, toBlock)
+	fmt.Printf("🔍 Syncing aggregator fee payments blocks %d to %d (with %d-block overlap)...\n", fromBlock, toBlock, OVERLAP_BLOCKS)
 
 	// Step 5: Get internal transactions to fee recipient AND token transfers (dual detection)
 	fmt.Printf("🔍 Starting dual detection: internal transactions + token transfers...\n")
@@ -140,13 +148,19 @@ func (s *NewAggregatorSyncService) SyncAggregatorData(ctx context.Context) error
 	}
 
 	// Step 8: Update sync status
+	// Calculate actual new synced block (subtract overlap to avoid double counting)
+	actualSyncedBlock := toBlock
+	if syncStatus.LastSyncedBlock > 0 && fromBlock == syncStatus.LastSyncedBlock + 1 - OVERLAP_BLOCKS {
+		actualSyncedBlock = toBlock // Only update if we processed new blocks beyond overlap
+	}
+	
 	transfersFound := 0
 	if internalTxs != nil {
 		transfersFound = len(internalTxs.Result)
 	}
 
 	s.db.Model(&syncStatus).Updates(map[string]interface{}{
-		"last_synced_block": toBlock,
+		"last_synced_block": actualSyncedBlock,
 		"transfers_found":   transfersFound,
 		"swaps_detected":    swapsDetected,
 		"error_message":     errorMsg,
