@@ -13,6 +13,7 @@ type Config struct {
 	Database    DatabaseConfig
 	ExternalAPI ExternalAPIConfig
 	TokenPrice  TokenPriceConfig
+	Blockchain  BlockchainConfig
 }
 
 type AppConfig struct {
@@ -43,6 +44,15 @@ type ExternalAPIConfig struct {
 type TokenPriceConfig struct {
 	CleanupDays    int
 	ImportInterval time.Duration
+}
+
+type BlockchainConfig struct {
+	RPCURL           string
+	ChainID          int64
+	GasPriceGwei     int
+	RootPrivateKey   string
+	TransactionRetry int
+	RPCTimeout       time.Duration
 }
 
 // LoadConfig loads configuration from the .env file
@@ -82,11 +92,21 @@ func LoadConfig(filePath string) (*Config, error) {
 		ImportInterval: getEnvAsDuration("TOKEN_PRICE_IMPORT_INTERVAL", time.Hour),
 	}
 
+	blockchainConfig := BlockchainConfig{
+		RPCURL:           getEnv("BLOCKCHAIN_RPC_URL", "https://testnet.hyperevm.io"),
+		ChainID:          getEnvAsInt64("BLOCKCHAIN_CHAIN_ID", 998899),
+		GasPriceGwei:     getEnvAsInt("BLOCKCHAIN_GAS_PRICE_GWEI", 20),
+		RootPrivateKey:   getEnv("BLOCKCHAIN_ROOT_PRIVATE_KEY", ""),
+		TransactionRetry: getEnvAsInt("BLOCKCHAIN_TX_RETRY", 3),
+		RPCTimeout:       getEnvAsDuration("BLOCKCHAIN_RPC_TIMEOUT", 30*time.Second),
+	}
+
 	return &Config{
 		App:         appConfig,
 		Database:    dbConfig,
 		ExternalAPI: externalAPIConfig,
 		TokenPrice:  tokenPriceConfig,
+		Blockchain:  blockchainConfig,
 	}, nil
 }
 
@@ -101,6 +121,15 @@ func getEnv(key, fallback string) string {
 func getEnvAsInt(key string, fallback int) int {
 	if value := os.Getenv(key); value != "" {
 		if intValue, err := strconv.Atoi(value); err == nil {
+			return intValue
+		}
+	}
+	return fallback
+}
+
+func getEnvAsInt64(key string, fallback int64) int64 {
+	if value := os.Getenv(key); value != "" {
+		if intValue, err := strconv.ParseInt(value, 10, 64); err == nil {
 			return intValue
 		}
 	}

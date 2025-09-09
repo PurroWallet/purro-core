@@ -56,16 +56,16 @@ func main() {
 	newAggregatorSyncService := service.NewNewAggregatorSyncService(etherscanAPI)
 	databaseLeaderboardService := service.NewDatabaseLeaderboardService()
 	statsService := service.NewStatsService()
-	
+
 	// Create WebSocket service
 	wsService := service.NewWebSocketService()
-	
+
 	// Create trading bot service
 	encryptionKey := os.Getenv("TRADING_BOT_ENCRYPTION_KEY")
 	if encryptionKey == "" {
 		encryptionKey = "default-encryption-key-change-in-production"
 	}
-	tradingBotService := service.NewTradingBotService(encryptionKey, wsService)
+	tradingBotService := service.NewTradingBotService(encryptionKey, wsService, cfg)
 
 	// Create handlers
 	syncHandler := handler.NewSyncHandler(newAggregatorSyncService)
