@@ -243,9 +243,28 @@ func (s *NewAggregatorSyncService) processTokenTransfers(fromBlock, toBlock int6
 
 	fmt.Printf("🔍 Processing %d unique transactions with token transfers...\n", len(txGroups))
 
+	// Step 1: Filter transactions involving aggregator and collect txHashes
+	var candidateTxHashes []string
+	candidateTransfers := make(map[string][]dtos.TokenTransferEvent)
+	
 	for txHash, transfers := range txGroups {
 		// Check if this transaction involves aggregator
-		if !s.isAggregatorTransaction(transfers) {
+		if s.isAggregatorTransaction(transfers) {
+			candidateTxHashes = append(candidateTxHashes, txHash)
+			candidateTransfers[txHash] = transfers
+		}
+	}
+	
+	fmt.Printf("🔍 Found %d candidate aggregator transactions, batch validating fees...\n", len(candidateTxHashes))
+	
+	// Step 2: Batch validate all candidate transactions for fee payments
+	feeValidationResults := s.batchValidateFeesInRange(fromBlock, toBlock, candidateTxHashes)
+	
+	// Step 3: Process only transactions with valid fee payments
+	for txHash, transfers := range candidateTransfers {
+		// Skip transactions without valid fee payments
+		if !feeValidationResults[txHash] {
+			fmt.Printf("⚠️ Transaction %s has token transfers but no fee payment - SKIPPING (not a real aggregator swap)\n", txHash)
 			continue
 		}
 
@@ -269,14 +288,6 @@ func (s *NewAggregatorSyncService) processTokenTransfers(fromBlock, toBlock int6
 		if err != nil {
 			fmt.Printf("⚠️ Failed to detect tokens for %s: %v, using defaults\n", txHash, err)
 			// Continue with default token info instead of failing completely
-		}
-
-		// Additional validation: Check if this transaction also has internal transaction fee payment
-		// This ensures we only count swaps that actually resulted in fees to our fee recipient
-		hasValidFeePayment := s.validateFeePaymentForTransaction(txHash)
-		if !hasValidFeePayment {
-			fmt.Printf("⚠️ Transaction %s has token transfers but no fee payment - SKIPPING (not a real aggregator swap)\n", txHash)
-			continue // Skip this transaction as it's not a valid aggregator swap
 		}
 
 		// Create swap transaction record
@@ -1432,6 +1443,89 @@ func (s *NewAggregatorSyncService) validateFeePaymentForTransaction(txHash strin
 	
 	fmt.Printf("⚠️ Transaction %s has NO fee payment (neither internal nor token) to %s\n", txHash, constants.FEE_RECIPIENT)
 	return false
+}
+
+// batchValidateFeesInRange validates fee payments for multiple transactions in a block range
+// This is much more efficient than validating each transaction individually
+func (s *NewAggregatorSyncService) batchValidateFeesInRange(fromBlock, toBlock int64, txHashes []string) map[string]bool {
+	results := make(map[string]bool)
+	
+	// Initialize all transactions as invalid
+	for _, txHash := range txHashes {
+		results[txHash] = false
+	}
+	
+	fmt.Printf("🔍 Batch validating %d transactions for fee payments in blocks %d-%d...\n", len(txHashes), fromBlock, toBlock)
+	
+	// Build lookup sets for faster validation
+	validTxHashes := make(map[string]bool)
+	
+	// Method 1: Check internal transactions (native HYPE fees) - Single API call
+	fmt.Printf("📊 Checking internal transactions...\n")
+	internalTxs, err := s.etherscanAPI.GetInternalTransactions(constants.FEE_RECIPIENT, fromBlock, toBlock)
+	if err == nil {
+		for _, internalTx := range internalTxs.Result {
+			// Check if this internal tx is a valid fee payment
+			if strings.EqualFold(internalTx.From, constants.AGGREGATOR_ADDRESS) &&
+			   strings.EqualFold(internalTx.To, constants.FEE_RECIPIENT) &&
+			   internalTx.IsError == "0" {
+				validTxHashes[strings.ToLower(internalTx.Hash)] = true
+			}
+		}
+		fmt.Printf("📊 Found %d valid internal fee transactions\n", len(validTxHashes))
+	} else {
+		fmt.Printf("⚠️ Failed to get internal transactions: %v\n", err)
+	}
+	
+	// Method 2: Check token transfers (token fees) - Single API call  
+	fmt.Printf("📊 Checking token transfers...\n")
+	tokenTransfers, err := s.etherscanAPI.GetTokenTransferEvents(constants.AGGREGATOR_ADDRESS, fromBlock, toBlock)
+	if err == nil {
+		tokenFeeCount := 0
+		for _, transfer := range tokenTransfers.Result {
+			// Check if this token transfer is a fee payment to fee recipient
+			if strings.EqualFold(transfer.From, constants.AGGREGATOR_ADDRESS) &&
+			   strings.EqualFold(transfer.To, constants.FEE_RECIPIENT) {
+				validTxHashes[strings.ToLower(transfer.Hash)] = true
+				tokenFeeCount++
+			}
+		}
+		fmt.Printf("📊 Found %d valid token fee transactions\n", tokenFeeCount)
+	} else {
+		fmt.Printf("⚠️ Failed to get token transfers: %v\n", err)
+	}
+	
+	// Method 3: Check direct transactions to fee recipient
+	// Note: This still requires individual API calls, but is much less frequent
+	// Most fee payments are internal transactions or token transfers  
+	fmt.Printf("📊 Checking for remaining direct fee transactions...\n")
+	directTxCount := 0
+	for _, txHash := range txHashes {
+		// Skip if already validated by previous methods
+		if validTxHashes[strings.ToLower(txHash)] {
+			continue
+		}
+		
+		// Get transaction details to check if it's direct to fee recipient
+		txDetails, err := s.etherscanAPI.GetTransactionDetails(txHash)
+		if err == nil && strings.EqualFold(txDetails.Result.To, constants.FEE_RECIPIENT) {
+			validTxHashes[strings.ToLower(txHash)] = true
+			directTxCount++
+		}
+	}
+	fmt.Printf("📊 Found %d direct fee transactions\n", directTxCount)
+	
+	// Update results based on validation
+	validCount := 0
+	for _, txHash := range txHashes {
+		if validTxHashes[strings.ToLower(txHash)] {
+			results[txHash] = true
+			validCount++
+		}
+	}
+	
+	fmt.Printf("✅ Batch validation complete: %d/%d transactions have valid fee payments\n", validCount, len(txHashes))
+	return results
 }
 
 
