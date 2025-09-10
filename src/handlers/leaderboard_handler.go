@@ -29,22 +29,9 @@ func (h *LeaderboardHandler) RegisterRoutes(router *mux.Router) {
 
 	// Trader detail API (now from database) - includes swap volume info
 	router.HandleFunc("/leaderboard/trader/{address}", h.GetTraderDetail).Methods("GET")
-} // GetLeaderboard handles GET /leaderboard
-// @Summary Get trading leaderboard
-// @Description Returns trading leaderboard with rankings, pagination, and sync information
-// @Tags leaderboard
-// @Accept json
-// @Produce json
-// @Param page query int false "Page number for pagination" minimum(1) default(1)
-// @Param limit query int false "Number of records per page" minimum(1) maximum(50) default(10)
-// @Param min_volume query number false "Filter by minimum volume in USD"
-// @Param min_transactions query int false "Filter by minimum number of transactions" minimum(1)
-// @Param start_time query int false "Start time (Unix timestamp in seconds)" minimum(0)
-// @Param end_time query int false "End time (Unix timestamp in seconds)" minimum(0)
-// @Success 200 {object} dtos.LeaderboardResponse "Leaderboard retrieved successfully"
-// @Failure 400 {object} map[string]string "Invalid request parameters"
-// @Failure 500 {object} map[string]string "Failed to get leaderboard"
-// @Router /api/v1/leaderboard [get]
+}
+
+// GetLeaderboard handles GET /leaderboard
 func (h *LeaderboardHandler) GetLeaderboard(w http.ResponseWriter, r *http.Request) {
 	// Parse query parameters
 	req, err := h.parseLeaderboardRequest(r)
@@ -66,18 +53,6 @@ func (h *LeaderboardHandler) GetLeaderboard(w http.ResponseWriter, r *http.Reque
 }
 
 // GetTraderDetail handles GET /leaderboard/trader/{address}
-// @Summary Get trader details
-// @Description Returns detailed information about a specific trader including point breakdown and recent activity
-// @Tags leaderboard
-// @Accept json
-// @Produce json
-// @Param address path string true "Trader's wallet address" format(address)
-// @Param start_time query int false "Start time (Unix timestamp in seconds)" minimum(0)
-// @Param end_time query int false "End time (Unix timestamp in seconds)" minimum(0)
-// @Success 200 {object} dtos.TraderDetailResponse "Trader details retrieved successfully"
-// @Failure 400 {object} map[string]string "Invalid address format"
-// @Failure 500 {object} map[string]string "Failed to get trader details"
-// @Router /api/v1/leaderboard/trader/{address} [get]
 func (h *LeaderboardHandler) GetTraderDetail(w http.ResponseWriter, r *http.Request) {
 	// Extract address from URL
 	vars := mux.Vars(r)

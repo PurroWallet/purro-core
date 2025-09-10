@@ -32,20 +32,19 @@ func (h *TradingBotHandler) RegisterRoutes(router *mux.Router) {
 	router.HandleFunc("/trading/stop", h.StopTradingBot).Methods("POST")
 	router.HandleFunc("/trading/status", h.GetTradingStatus).Methods("GET")
 
-	// Wallet management API  
+	// Wallet management API
 	router.HandleFunc("/wallets", h.GetWallets).Methods("GET")
 	router.HandleFunc("/wallets/generate", h.GenerateWallet).Methods("POST")
+	router.HandleFunc("/wallets/{id}/privatekey", h.GetWalletPrivateKey).Methods("GET")
+	router.HandleFunc("/wallets/root/privatekey", h.GetRootWalletPrivateKey).Methods("GET")
+	router.HandleFunc("/wallets/root", h.GetRootWalletInfo).Methods("GET")
+	router.HandleFunc("/wallets/fund", h.FundWallets).Methods("POST")
 
 	// Trading overview API
 	router.HandleFunc("/trading/overview", h.GetTradingOverview).Methods("GET")
 }
 
 // HandleWebSocket handles websocket connections
-// @Summary WebSocket endpoint for real-time updates
-// @Description Establishes websocket connection for real-time trading updates
-// @Tags websocket
-// @Success 101 "Switching Protocols - WebSocket connection established"
-// @Router /api/v1/ws [get]
 func (h *TradingBotHandler) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	if h.wsService != nil {
 		h.wsService.HandleWebSocket(w, r)
@@ -55,15 +54,6 @@ func (h *TradingBotHandler) HandleWebSocket(w http.ResponseWriter, r *http.Reque
 }
 
 // StartTradingBot handles POST /trading/start
-// @Summary Start the trading bot
-// @Description Starts the automated trading bot system
-// @Tags trading
-// @Accept json
-// @Produce json
-// @Success 200 {object} map[string]interface{} "Trading bot started successfully"
-// @Failure 400 {object} map[string]string "Bot already running or invalid request"
-// @Failure 500 {object} map[string]string "Failed to start trading bot"
-// @Router /api/v1/trading/start [post]
 func (h *TradingBotHandler) StartTradingBot(w http.ResponseWriter, r *http.Request) {
 	err := h.tradingBotService.StartTradingBot(r.Context())
 	if err != nil {
@@ -82,15 +72,6 @@ func (h *TradingBotHandler) StartTradingBot(w http.ResponseWriter, r *http.Reque
 }
 
 // StopTradingBot handles POST /trading/stop
-// @Summary Stop the trading bot
-// @Description Stops the automated trading bot system
-// @Tags trading
-// @Accept json
-// @Produce json
-// @Success 200 {object} map[string]interface{} "Trading bot stopped successfully"
-// @Failure 400 {object} map[string]string "Bot not running or invalid request"
-// @Failure 500 {object} map[string]string "Failed to stop trading bot"
-// @Router /api/v1/trading/stop [post]
 func (h *TradingBotHandler) StopTradingBot(w http.ResponseWriter, r *http.Request) {
 	err := h.tradingBotService.StopTradingBot()
 	if err != nil {
@@ -109,14 +90,6 @@ func (h *TradingBotHandler) StopTradingBot(w http.ResponseWriter, r *http.Reques
 }
 
 // GetTradingStatus handles GET /trading/status
-// @Summary Get trading bot status
-// @Description Returns current trading bot status and statistics
-// @Tags trading
-// @Accept json
-// @Produce json
-// @Success 200 {object} map[string]interface{} "Trading bot status retrieved successfully"
-// @Failure 500 {object} map[string]string "Failed to get trading bot status"
-// @Router /api/v1/trading/status [get]
 func (h *TradingBotHandler) GetTradingStatus(w http.ResponseWriter, r *http.Request) {
 	status, err := h.tradingBotService.GetTradingStatus(r.Context())
 	if err != nil {
@@ -126,22 +99,13 @@ func (h *TradingBotHandler) GetTradingStatus(w http.ResponseWriter, r *http.Requ
 
 	// Add websocket connection info
 	if h.wsService != nil {
-		status["connected_clients"] = h.wsService.GetConnectedClients()
+		status["connected_clients"] = h.wsService.GetConnectedClientCount()
 	}
 
 	utils.RespondWithJSON(w, http.StatusOK, status)
 }
 
 // GetWallets handles GET /wallets
-// @Summary Get trading wallets
-// @Description Returns list of trading wallets with statistics
-// @Tags wallets
-// @Accept json
-// @Produce json
-// @Param limit query int false "Limit number of wallets returned"
-// @Success 200 {object} map[string]interface{} "Wallets retrieved successfully"
-// @Failure 500 {object} map[string]string "Failed to get wallets"
-// @Router /api/v1/wallets [get]
 func (h *TradingBotHandler) GetWallets(w http.ResponseWriter, r *http.Request) {
 	// Get limit parameter (default 50, max 200)
 	limit := 50
@@ -164,14 +128,6 @@ func (h *TradingBotHandler) GetWallets(w http.ResponseWriter, r *http.Request) {
 }
 
 // GenerateWallet handles POST /wallets/generate
-// @Summary Generate a new trading wallet
-// @Description Creates a new trading wallet for the bot system
-// @Tags wallets
-// @Accept json
-// @Produce json
-// @Success 200 {object} map[string]interface{} "Wallet generated successfully"
-// @Failure 500 {object} map[string]string "Failed to generate wallet"
-// @Router /api/v1/wallets/generate [post]
 func (h *TradingBotHandler) GenerateWallet(w http.ResponseWriter, r *http.Request) {
 	err := h.tradingBotService.GenerateWallet(r.Context())
 	if err != nil {
@@ -185,15 +141,76 @@ func (h *TradingBotHandler) GenerateWallet(w http.ResponseWriter, r *http.Reques
 	})
 }
 
+// GetWalletPrivateKey handles GET /wallets/{id}/privatekey
+func (h *TradingBotHandler) GetWalletPrivateKey(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+	walletID := vars["id"]
+
+	if walletID == "" {
+		utils.RespondWithError(w, http.StatusBadRequest, "Wallet ID is required")
+		return
+	}
+
+	privateKey, err := h.tradingBotService.GetWalletPrivateKey(r.Context(), walletID)
+	if err != nil {
+		utils.RespondWithError(w, http.StatusInternalServerError, "Failed to get wallet private key: "+err.Error())
+		return
+	}
+
+	utils.RespondWithJSON(w, http.StatusOK, map[string]interface{}{
+		"wallet_id":   walletID,
+		"private_key": privateKey,
+		"warning":     "CAUTION: Private key exposure is a security risk. This is for testing only.",
+	})
+}
+
+// GetRootWalletPrivateKey handles GET /wallets/root/privatekey
+func (h *TradingBotHandler) GetRootWalletPrivateKey(w http.ResponseWriter, r *http.Request) {
+	privateKey, err := h.tradingBotService.GetRootWalletPrivateKey(r.Context())
+	if err != nil {
+		utils.RespondWithError(w, http.StatusInternalServerError, "Failed to get root wallet private key: "+err.Error())
+		return
+	}
+
+	utils.RespondWithJSON(w, http.StatusOK, map[string]interface{}{
+		"address":     h.tradingBotService.GetRootWalletAddress(),
+		"private_key": privateKey,
+		"warning":     "CAUTION: Root wallet private key exposure is a serious security risk. This is for testing only.",
+	})
+}
+
+// GetRootWalletInfo handles GET /wallets/root
+func (h *TradingBotHandler) GetRootWalletInfo(w http.ResponseWriter, r *http.Request) {
+	address := h.tradingBotService.GetRootWalletAddress()
+	if address == "" {
+		utils.RespondWithError(w, http.StatusInternalServerError, "Root wallet is not initialized")
+		return
+	}
+
+	balance, err := h.tradingBotService.GetRootWalletBalance(r.Context())
+	if err != nil {
+		utils.RespondWithError(w, http.StatusInternalServerError, "Failed to get root wallet balance: "+err.Error())
+		return
+	}
+
+	utils.RespondWithJSON(w, http.StatusOK, map[string]interface{}{
+		"address": address,
+		"balance": balance,
+	})
+}
+
+// FundWallets handles POST /wallets/fund
+func (h *TradingBotHandler) FundWallets(w http.ResponseWriter, r *http.Request) {
+	result, err := h.tradingBotService.FundAllTradingWallets(r.Context())
+	if err != nil {
+		utils.RespondWithError(w, http.StatusInternalServerError, "Failed to fund wallets: "+err.Error())
+		return
+	}
+
+	utils.RespondWithJSON(w, http.StatusOK, result)
+}
+
 // GetTradingOverview handles GET /trading/overview
-// @Summary Get trading overview
-// @Description Returns comprehensive trading statistics and overview
-// @Tags trading
-// @Accept json
-// @Produce json
-// @Success 200 {object} map[string]interface{} "Trading overview retrieved successfully"
-// @Failure 500 {object} map[string]string "Failed to get trading overview"
-// @Router /api/v1/trading/overview [get]
 func (h *TradingBotHandler) GetTradingOverview(w http.ResponseWriter, r *http.Request) {
 	// Get trading status (this includes most statistics we need)
 	overview, err := h.tradingBotService.GetTradingStatus(r.Context())
@@ -204,7 +221,7 @@ func (h *TradingBotHandler) GetTradingOverview(w http.ResponseWriter, r *http.Re
 
 	// Add additional websocket info
 	if h.wsService != nil {
-		overview["websocket_clients"] = h.wsService.GetConnectedClients()
+		overview["websocket_clients"] = h.wsService.GetConnectedClientCount()
 	}
 
 	utils.RespondWithJSON(w, http.StatusOK, overview)

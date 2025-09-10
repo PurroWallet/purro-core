@@ -93,8 +93,8 @@ func LoadConfig(filePath string) (*Config, error) {
 	}
 
 	blockchainConfig := BlockchainConfig{
-		RPCURL:           getEnv("BLOCKCHAIN_RPC_URL", "https://testnet.hyperevm.io"),
-		ChainID:          getEnvAsInt64("BLOCKCHAIN_CHAIN_ID", 998899),
+		RPCURL:           getEnv("BLOCKCHAIN_RPC_URL", "https://rpc.hyperliquid-testnet.xyz/evm"),
+		ChainID:          getEnvAsInt64("BLOCKCHAIN_CHAIN_ID", 998),
 		GasPriceGwei:     getEnvAsInt("BLOCKCHAIN_GAS_PRICE_GWEI", 20),
 		RootPrivateKey:   getEnv("BLOCKCHAIN_ROOT_PRIVATE_KEY", ""),
 		TransactionRetry: getEnvAsInt("BLOCKCHAIN_TX_RETRY", 3),

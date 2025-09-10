@@ -25,6 +25,7 @@ type TradingBotService struct {
 	encryptionKey string // For encrypting private keys
 	wsService     *WebSocketService
 	blockchainSvc *BlockchainService
+	liquidSwapSvc *LiquidSwapService
 
 	// Blockchain connection
 	client       *ethclient.Client
@@ -58,6 +59,9 @@ func NewTradingBotService(encryptionKey string, wsService *WebSocketService, cfg
 		log.Fatalf("Failed to create blockchain service: %v", err)
 	}
 
+	// Create LiquidSwapService
+	liquidSwapSvc := NewLiquidSwapService(chainID.Int64())
+
 	return &TradingBotService{
 		db:            database.GetDB(),
 		encryptionKey: encryptionKey,
@@ -68,6 +72,7 @@ func NewTradingBotService(encryptionKey string, wsService *WebSocketService, cfg
 		gasPriceGwei:  cfg.Blockchain.GasPriceGwei,
 		config:        cfg,
 		blockchainSvc: blockchainSvc,
+		liquidSwapSvc: liquidSwapSvc,
 	}
 }
 
@@ -94,9 +99,7 @@ func (s *TradingBotService) InitializeTradingSystem(ctx context.Context) error {
 			MinBalanceThreshold:       1,
 			RebalanceAmount:           50,
 			GasPriceGwei:              20,
-			MaxActiveWallets:          100,
-			WinRateBias:               0.6,
-			ProfitLossRatio:           1.5,
+			MaxActiveWallets:          10,
 		}
 		if err := s.db.Create(&config).Error; err != nil {
 			return fmt.Errorf("failed to create default trading config: %w", err)
@@ -198,8 +201,6 @@ func (s *TradingBotService) fundTradingWallets(ctx context.Context) error {
 			ToAddress:    wallet.Address,
 			Amount:       fundAmount,
 			Status:       "PENDING",
-			Reason:       "INITIAL_FUND",
-			Timestamp:    time.Now().Unix(),
 			TxHash:       txHash,
 		}
 
@@ -347,17 +348,29 @@ func (s *TradingBotService) processTradingCycle(ctx context.Context) error {
 	}
 
 	// Find wallets ready to trade
-	now := time.Now().Unix()
 	var readyWallets []models.TradingWallet
 
-	err := s.db.Where("is_active = ? AND (last_trade_time IS NULL OR last_trade_time < ?)",
-		true, now-int64(config.TradingIntervalMinSeconds)).
-		Order("last_trade_time ASC NULLS FIRST").
+	// Since we no longer track last_trade_time, select wallets with highest balance first
+	// This makes the simulation more interesting as wallets with more funds will trade more
+	err := s.db.Where("is_active = ? AND balance > ?", true, config.MinBalanceThreshold).
+		Order("balance DESC").
 		Limit(3). // Process max 3 wallets per cycle
 		Find(&readyWallets).Error
 
 	if err != nil {
 		return fmt.Errorf("failed to find ready wallets: %w", err)
+	}
+
+	// Shuffle the wallets to add randomness when we have more than we need
+	if len(readyWallets) > 1 {
+		// Only shuffle sometimes to maintain a balance between richest wallets trading more
+		// and having some randomness
+		if s.randomFloat(0, 1) < 0.3 { // 30% chance to shuffle
+			for i := range readyWallets {
+				j := s.randomInt(0, len(readyWallets)-1)
+				readyWallets[i], readyWallets[j] = readyWallets[j], readyWallets[i]
+			}
+		}
 	}
 
 	// Debug: Log how many ready wallets found
@@ -391,6 +404,20 @@ func (s *TradingBotService) executeTrade(ctx context.Context, wallet *models.Tra
 		return nil // Don't trade if balance is too low
 	}
 
+	// Check if we should use real trading or simulated trading
+	useRealTrading := true // Set to true to use real trading with LiquidSwap
+
+	if useRealTrading {
+		// Use real trading with LiquidSwap
+		return s.executeTradeLiquidSwap(ctx, wallet, config)
+	} else {
+		// Use simulated trading (for testing)
+		return s.executeTradeSimulated(ctx, wallet, config)
+	}
+}
+
+// executeTradeSimulated simulates a trade without making actual blockchain transactions
+func (s *TradingBotService) executeTradeSimulated(ctx context.Context, wallet *models.TradingWallet, config *models.TradingConfig) error {
 	// Generate random trade parameters
 	tradeAmount := s.randomFloat(config.MinTradeAmount, config.MaxTradeAmount)
 	if tradeAmount > wallet.Balance*0.8 { // Don't trade more than 80% of balance
@@ -401,98 +428,155 @@ func (s *TradingBotService) executeTrade(ctx context.Context, wallet *models.Tra
 		return nil // Skip if trade amount too small
 	}
 
-	// Random token pair (simulate different tokens)
-	tokenPairs := []string{"ETH/USDT", "ETH/USDC", "ETH/WBTC", "ETH/DAI", "ETH/LINK", "ETH/UNI"}
-	tokenPair := tokenPairs[s.randomInt(0, len(tokenPairs)-1)]
-
-	// Random trade type
-	tradeType := "BUY"
-	if s.randomFloat(0, 1) > 0.5 {
-		tradeType = "SELL"
-	}
-
-	// Simulate price (random price around current ETH price ~$3000)
-	price := s.randomFloat(2800, 3200)
-
-	// Create trade record
-	trade := models.BotTrade{
-		WalletID:   wallet.ID,
-		WalletAddr: wallet.Address,
-		TokenPair:  tokenPair,
-		TradeType:  tradeType,
-		Amount:     tradeAmount,
-		Price:      price,
-		Status:     "PENDING",
-		Timestamp:  time.Now().Unix(),
-	}
-
-	// Save trade to database
-	if err := s.db.Create(&trade).Error; err != nil {
-		return fmt.Errorf("failed to create trade record: %w", err)
-	}
-
-	// Simulate trade execution delay
+	// Simulate swap execution delay
 	time.Sleep(time.Duration(s.randomInt(100, 500)) * time.Millisecond)
 
-	// Determine if trade is profitable
-	isWin := s.randomFloat(0, 1) < config.WinRateBias
+	// Simulate balance change (deduct a small amount like 5% of trade amount as "fees")
+	feeAmount := tradeAmount * 0.05
+	wallet.Balance -= feeAmount
 
-	var profit float64
-	if isWin {
-		profit = tradeAmount * 0.05 * config.ProfitLossRatio // 5% gain multiplied by ratio
-	} else {
-		profit = -tradeAmount * 0.05 // 5% loss
-	}
-
-	// Update trade with results
-	trade.Status = "SUCCESS"
-	trade.Profit = profit
-	trade.TxHash = s.generateFakeTxHash() // Generate fake transaction hash
-
-	if err := s.db.Save(&trade).Error; err != nil {
-		return fmt.Errorf("failed to update trade record: %w", err)
-	}
-
-	// Update wallet stats
-	wallet.Balance += profit
-	wallet.TotalTrades++
-	wallet.TotalVolume += tradeAmount
-	wallet.TotalProfit += profit
-	wallet.LastTradeTime = time.Now().Unix()
-
-	if isWin {
-		wallet.WinCount++
-		if wallet.CurrentStreak >= 0 {
-			wallet.CurrentStreak++
-		} else {
-			wallet.CurrentStreak = 1
-		}
-		if wallet.CurrentStreak > wallet.BestStreak {
-			wallet.BestStreak = wallet.CurrentStreak
-		}
-	} else {
-		wallet.LossCount++
-		if wallet.CurrentStreak <= 0 {
-			wallet.CurrentStreak--
-		} else {
-			wallet.CurrentStreak = -1
-		}
-	}
-
+	// Update wallet
 	if err := s.db.Save(wallet).Error; err != nil {
-		return fmt.Errorf("failed to update wallet stats: %w", err)
+		return fmt.Errorf("failed to update wallet: %w", err)
 	}
 
-	// Broadcast trade executed
+	// Broadcast wallet balance changed
 	if s.wsService != nil {
-		s.wsService.BroadcastTradeExecuted(&trade)
 		s.wsService.BroadcastWalletBalanceChanged(wallet)
 	}
 
-	log.Printf("💹 Trade: %s %s %.2f %s at $%.2f (P&L: %+.2f)",
-		wallet.Address[:10], tradeType, tradeAmount, tokenPair, price, profit)
+	log.Printf("💹 Simulated trade executed for wallet: %s", wallet.Address[:10])
 
 	return nil
+}
+
+// executeTradeLiquidSwap performs a real trade using LiquidSwap
+func (s *TradingBotService) executeTradeLiquidSwap(ctx context.Context, wallet *models.TradingWallet, config *models.TradingConfig) error {
+	// Define token addresses (for example ETH and USDC)
+	// ETH address is the zero address (handled by helper method)
+	toTokenAddress := "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" // USDC
+
+	// Generate trade parameters
+	tradeAmount := s.randomFloat(config.MinTradeAmount, config.MaxTradeAmount)
+	if tradeAmount > wallet.Balance*0.8 { // Don't trade more than 80% of balance
+		tradeAmount = wallet.Balance * 0.8
+	}
+
+	if tradeAmount < config.MinTradeAmount {
+		return nil // Skip if trade amount too small
+	}
+
+	log.Printf("🔄 Preparing trade for wallet %s: %.4f ETH", wallet.Address[:10], tradeAmount)
+
+	// Get wallet private key for signing transactions
+	privateKeyHex, err := s.GetWalletPrivateKey(ctx, wallet.ID)
+	if err != nil {
+		return fmt.Errorf("failed to get wallet private key: %w", err)
+	}
+
+	// Get a quote from LiquidSwap using the helper method
+	quote, err := s.liquidSwapSvc.GetEthToTokenQuote(ctx, toTokenAddress, tradeAmount, wallet.Address)
+	if err != nil {
+		return fmt.Errorf("failed to get quote from LiquidSwap: %w", err)
+	}
+
+	log.Printf("💱 Got quote for %.4f ETH to USDC: %s", tradeAmount, quote.ToAmount)
+
+	// Execute the swap
+	txHash, err := s.liquidSwapSvc.ExecuteSwap(ctx, quote, wallet, privateKeyHex)
+	if err != nil {
+		return fmt.Errorf("failed to execute swap: %w", err)
+	}
+
+	log.Printf("✅ Swap executed for wallet %s: %.4f ETH -> USDC (TX: %s)",
+		wallet.Address[:10], tradeAmount, txHash)
+
+	// Update wallet balance (we'll need to refresh from chain after transaction confirmation)
+	// For now, we'll just deduct the amount optimistically
+	wallet.Balance -= tradeAmount
+
+	// Update wallet in database
+	if err := s.db.Save(wallet).Error; err != nil {
+		return fmt.Errorf("failed to update wallet: %w", err)
+	}
+
+	// Broadcast wallet balance changed
+	if s.wsService != nil {
+		s.wsService.BroadcastWalletBalanceChanged(wallet)
+	}
+
+	// Schedule a job to update the wallet balance from chain after a delay
+	go func() {
+		// Wait for transaction to be mined
+		time.Sleep(15 * time.Second)
+
+		// Get updated balance from chain
+		chainBalance, err := s.getEthBalance(wallet.Address)
+		if err != nil {
+			log.Printf("⚠️ Failed to get updated balance for wallet %s: %v", wallet.Address, err)
+			return
+		}
+
+		// Update wallet with actual balance
+		wallet.Balance = chainBalance
+		if err := s.db.Save(wallet).Error; err != nil {
+			log.Printf("⚠️ Failed to update wallet with chain balance: %v", err)
+			return
+		}
+
+		log.Printf("📊 Updated wallet %s balance to %.4f ETH after trade", wallet.Address[:10], chainBalance)
+
+		// Broadcast updated wallet balance
+		if s.wsService != nil {
+			s.wsService.BroadcastWalletBalanceChanged(wallet)
+		}
+	}()
+
+	return nil
+}
+
+// monitorSwapTransaction monitors a swap transaction and updates wallet balance when confirmed
+func (s *TradingBotService) monitorSwapTransaction(ctx context.Context, txHash string, wallet *models.TradingWallet) {
+	// Wait for a few seconds to allow the transaction to be mined
+	time.Sleep(10 * time.Second)
+
+	// Create a new context with a longer timeout
+	monitorCtx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	// Check transaction status
+	receipt, err := s.waitForTransaction(monitorCtx, txHash)
+	if err != nil {
+		log.Printf("❌ Failed to get transaction receipt: %v", err)
+		return
+	}
+
+	// Check if transaction was successful
+	if receipt.Status != 1 {
+		log.Printf("❌ Transaction failed: %s", txHash)
+		return
+	}
+
+	// Get updated wallet balance from chain
+	balance, err := s.getEthBalance(wallet.Address)
+	if err != nil {
+		log.Printf("⚠️ Failed to get updated wallet balance: %v", err)
+		return
+	}
+
+	// Update wallet balance in database
+	wallet.Balance = balance
+	if err := s.db.Save(wallet).Error; err != nil {
+		log.Printf("❌ Failed to update wallet balance: %v", err)
+		return
+	}
+
+	// Broadcast wallet balance changed
+	if s.wsService != nil {
+		s.wsService.BroadcastWalletBalanceChanged(wallet)
+	}
+
+	log.Printf("✅ Swap completed for wallet: %s, new balance: %.6f ETH", wallet.Address[:10], balance)
 }
 
 // requestRebalance requests funds from other wallets or the root wallet
@@ -520,8 +604,6 @@ func (s *TradingBotService) requestRebalance(ctx context.Context, wallet *models
 					ToAddress:    wallet.Address,
 					Amount:       config.RebalanceAmount,
 					Status:       "PENDING",
-					Reason:       "REBALANCE",
-					Timestamp:    time.Now().Unix(),
 					TxHash:       txHash,
 				}
 
@@ -531,7 +613,6 @@ func (s *TradingBotService) requestRebalance(ctx context.Context, wallet *models
 
 				// Optimistically update wallet balance
 				wallet.Balance += config.RebalanceAmount
-				wallet.LastRebalanceTime = time.Now().Unix()
 
 				if err := s.db.Save(wallet).Error; err != nil {
 					return fmt.Errorf("failed to update recipient wallet: %w", err)
@@ -580,8 +661,6 @@ func (s *TradingBotService) requestRebalance(ctx context.Context, wallet *models
 		ToAddress:    wallet.Address,
 		Amount:       config.RebalanceAmount,
 		Status:       "PENDING",
-		Reason:       "REBALANCE",
-		Timestamp:    time.Now().Unix(),
 	}
 
 	// For this implementation, we'll simulate the transfer
@@ -601,10 +680,8 @@ func (s *TradingBotService) requestRebalance(ctx context.Context, wallet *models
 
 	// Update wallet balances
 	donor.Balance -= config.RebalanceAmount
-	donor.LastRebalanceTime = time.Now().Unix()
 
 	wallet.Balance += config.RebalanceAmount
-	wallet.LastRebalanceTime = time.Now().Unix()
 
 	// Save both wallets
 	if err := s.db.Save(donor).Error; err != nil {
@@ -673,6 +750,13 @@ func (s *TradingBotService) generateFakeTxHash() string {
 	return "0x" + fmt.Sprintf("%x", bytes)
 }
 
+func (s *TradingBotService) generateRandomHexString(length int) string {
+	// Generate a random hex string of given length
+	bytes := make([]byte, length/2)
+	rand.Read(bytes)
+	return fmt.Sprintf("%x", bytes)
+}
+
 // GetTradingStatus returns current bot status
 func (s *TradingBotService) GetTradingStatus(ctx context.Context) (map[string]interface{}, error) {
 	var config models.TradingConfig
@@ -684,34 +768,17 @@ func (s *TradingBotService) GetTradingStatus(ctx context.Context) (map[string]in
 		TotalWallets  int64   `gorm:"column:total_wallets"`
 		ActiveWallets int64   `gorm:"column:active_wallets"`
 		TotalBalance  float64 `gorm:"column:total_balance"`
-		TotalTrades   int64   `gorm:"column:total_trades"`
-		TotalVolume   float64 `gorm:"column:total_volume"`
-		TotalProfit   float64 `gorm:"column:total_profit"`
-		WinCount      int64   `gorm:"column:win_count"`
-		LossCount     int64   `gorm:"column:loss_count"`
 	}
 
 	err := s.db.Model(&models.TradingWallet{}).
 		Select(`
 			COUNT(*) as total_wallets,
 			COUNT(CASE WHEN is_active THEN 1 END) as active_wallets,
-			COALESCE(SUM(balance), 0) as total_balance,
-			COALESCE(SUM(total_trades), 0) as total_trades,
-			COALESCE(SUM(total_volume), 0) as total_volume,
-			COALESCE(SUM(total_profit), 0) as total_profit,
-			COALESCE(SUM(win_count), 0) as win_count,
-			COALESCE(SUM(loss_count), 0) as loss_count
+			COALESCE(SUM(balance), 0) as total_balance
 		`).Scan(&walletStats).Error
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to get wallet statistics: %w", err)
-	}
-
-	// Calculate overall win rate
-	var winRate float64
-	totalTrades := walletStats.WinCount + walletStats.LossCount
-	if totalTrades > 0 {
-		winRate = float64(walletStats.WinCount) / float64(totalTrades) * 100
 	}
 
 	return map[string]interface{}{
@@ -720,21 +787,233 @@ func (s *TradingBotService) GetTradingStatus(ctx context.Context) (map[string]in
 		"total_wallets":  walletStats.TotalWallets,
 		"active_wallets": walletStats.ActiveWallets,
 		"total_balance":  walletStats.TotalBalance,
-		"total_trades":   walletStats.TotalTrades,
-		"total_volume":   walletStats.TotalVolume,
-		"total_profit":   walletStats.TotalProfit,
-		"win_rate":       winRate,
-		"win_rate_bias":  config.WinRateBias,
-		"profit_ratio":   config.ProfitLossRatio,
-		"last_update":    time.Now().Unix(),
+		"trading_config": map[string]interface{}{
+			"min_amount":   config.MinTradeAmount,
+			"max_amount":   config.MaxTradeAmount,
+			"interval_min": config.TradingIntervalMinSeconds,
+			"interval_max": config.TradingIntervalMaxSeconds,
+		},
+		"last_update": time.Now().Unix(),
 	}, nil
 }
 
-// GetWalletList returns list of trading wallets
+// GetWalletPrivateKey decrypts and returns the private key for a trading wallet
+func (s *TradingBotService) GetWalletPrivateKey(ctx context.Context, walletID string) (string, error) {
+	var wallet models.TradingWallet
+	if err := s.db.Where("id = ?", walletID).First(&wallet).Error; err != nil {
+		return "", fmt.Errorf("failed to find wallet: %w", err)
+	}
+
+	// Decrypt the private key
+	encryptedBytes, err := hex.DecodeString(wallet.EncryptedPrivateKey)
+	if err != nil {
+		return "", fmt.Errorf("invalid encrypted key format: %w", err)
+	}
+
+	privateKeyBytes, err := s.decryptAES(encryptedBytes)
+	if err != nil {
+		return "", fmt.Errorf("failed to decrypt wallet private key: %w", err)
+	}
+
+	return string(privateKeyBytes), nil
+}
+
+// GetRootWalletPrivateKey decrypts and returns the private key for the root wallet
+func (s *TradingBotService) GetRootWalletPrivateKey(ctx context.Context) (string, error) {
+	if s.rootWallet == nil {
+		return "", fmt.Errorf("root wallet is not initialized")
+	}
+
+	// Decrypt the private key
+	encryptedBytes, err := hex.DecodeString(s.rootWallet.EncryptedPrivateKey)
+	if err != nil {
+		return "", fmt.Errorf("invalid encrypted key format: %w", err)
+	}
+
+	privateKeyBytes, err := s.decryptAES(encryptedBytes)
+	if err != nil {
+		return "", fmt.Errorf("failed to decrypt root wallet private key: %w", err)
+	}
+
+	return string(privateKeyBytes), nil
+}
+
+// GetRootWalletAddress returns the address of the root wallet
+func (s *TradingBotService) GetRootWalletAddress() string {
+	if s.rootWallet == nil {
+		return ""
+	}
+	return s.rootWallet.Address
+}
+
+// GetRootWalletBalance returns the current balance of the root wallet
+func (s *TradingBotService) GetRootWalletBalance(ctx context.Context) (float64, error) {
+	if s.rootWallet == nil {
+		return 0, fmt.Errorf("root wallet is not initialized")
+	}
+
+	// Get updated balance from chain
+	balance, err := s.getEthBalance(s.rootWallet.Address)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get root wallet balance: %w", err)
+	}
+
+	// Update root wallet balance in database
+	s.rootWallet.Balance = balance
+	s.db.Save(s.rootWallet)
+
+	return balance, nil
+}
+
+// FundAllTradingWallets manually triggers funding of all active trading wallets
+func (s *TradingBotService) FundAllTradingWallets(ctx context.Context) (map[string]interface{}, error) {
+	if s.rootWallet == nil {
+		return nil, fmt.Errorf("root wallet is not initialized")
+	}
+
+	// Get updated root wallet balance
+	rootBalance, err := s.GetRootWalletBalance(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get root wallet balance: %w", err)
+	}
+
+	if rootBalance <= 0.01 {
+		return nil, fmt.Errorf("root wallet has insufficient balance (%.4f ETH)", rootBalance)
+	}
+
+	// Get all active wallets that need funding (zero balance)
+	var wallets []models.TradingWallet
+	if err := s.db.Where("is_active = ? AND balance <= ?", true, 0.001).Find(&wallets).Error; err != nil {
+		return nil, fmt.Errorf("failed to get wallets for funding: %w", err)
+	}
+
+	if len(wallets) == 0 {
+		return map[string]interface{}{
+			"message":             "No wallets need funding at this time",
+			"root_wallet_balance": rootBalance,
+		}, nil
+	}
+
+	// Calculate how much ETH to allocate per wallet
+	// Use 70% of root wallet balance for funding, distributed randomly
+	fundableAmount := rootBalance * 0.7
+	minAmount := 0.05                                       // Minimum amount per wallet
+	maxAmount := fundableAmount / float64(len(wallets)) * 2 // Double the average to allow for randomness
+
+	// Make sure we don't exceed root wallet balance
+	if maxAmount*float64(len(wallets)) > fundableAmount {
+		maxAmount = fundableAmount / float64(len(wallets)) * 1.5
+	}
+
+	// Keep track of transfers
+	var transfers []models.FundTransfer
+	var totalFunded float64
+	var fundedCount int
+
+	// Fund each wallet with a random amount
+	for _, wallet := range wallets {
+		// Generate random amount between min and max
+		fundAmount := s.randomFloat(minAmount, maxAmount)
+
+		// Ensure we don't exceed the fundable amount
+		if totalFunded+fundAmount > fundableAmount {
+			fundAmount = fundableAmount - totalFunded
+		}
+
+		// If remaining amount is too small, stop
+		if fundAmount < minAmount {
+			break
+		}
+
+		// Fund the wallet
+		txHash, err := s.sendEthFromRoot(ctx, wallet.Address, fundAmount)
+		if err != nil {
+			log.Printf("❌ Failed to fund wallet %s: %v", wallet.Address, err)
+			continue
+		}
+
+		// Update wallet balance in database (optimistically)
+		wallet.Balance += fundAmount
+		if err := s.db.Save(&wallet).Error; err != nil {
+			log.Printf("⚠️ Failed to update wallet balance in database: %v", err)
+		}
+
+		// Record the transfer
+		transfer := models.FundTransfer{
+			FromWalletID: "", // Root wallet has no ID in trading_wallets
+			ToWalletID:   wallet.ID,
+			FromAddress:  s.rootWallet.Address,
+			ToAddress:    wallet.Address,
+			Amount:       fundAmount,
+			Status:       "PENDING",
+			TxHash:       txHash,
+		}
+
+		if err := s.db.Create(&transfer).Error; err != nil {
+			log.Printf("❌ Failed to record transfer to wallet %s: %v", wallet.Address, err)
+		} else {
+			transfers = append(transfers, transfer)
+		}
+
+		// Update totals
+		totalFunded += fundAmount
+		fundedCount++
+
+		// Broadcast fund transfer
+		if s.wsService != nil {
+			s.wsService.BroadcastFundTransfer(&transfer)
+		}
+
+		log.Printf("💰 Funded wallet %s with %.4f ETH (tx: %s)", wallet.Address, fundAmount, txHash)
+	}
+
+	// Get updated root wallet balance
+	newRootBalance, _ := s.GetRootWalletBalance(ctx)
+
+	// Update balances of all funded wallets from blockchain (to be sure)
+	if fundedCount > 0 {
+		go func() {
+			// Wait a bit for transactions to be processed
+			time.Sleep(5 * time.Second)
+
+			for _, transfer := range transfers {
+				wallet := models.TradingWallet{}
+				if err := s.db.Where("id = ?", transfer.ToWalletID).First(&wallet).Error; err != nil {
+					log.Printf("⚠️ Failed to find wallet %s for balance update: %v", transfer.ToWalletID, err)
+					continue
+				}
+
+				// Get actual balance from blockchain
+				chainBalance, err := s.getEthBalance(wallet.Address)
+				if err != nil {
+					log.Printf("⚠️ Failed to get chain balance for wallet %s: %v", wallet.Address, err)
+					continue
+				}
+
+				// Update wallet balance in database with actual value
+				wallet.Balance = chainBalance
+				if err := s.db.Save(&wallet).Error; err != nil {
+					log.Printf("⚠️ Failed to update wallet balance in database: %v", err)
+				} else {
+					log.Printf("✅ Updated wallet %s balance to %.4f ETH from blockchain", wallet.Address, chainBalance)
+				}
+			}
+		}()
+	}
+
+	return map[string]interface{}{
+		"root_wallet_balance_before": rootBalance,
+		"root_wallet_balance_after":  newRootBalance,
+		"total_wallets":              len(wallets),
+		"funded_wallets":             fundedCount,
+		"total_funded_eth":           totalFunded,
+		"transactions":               transfers,
+	}, nil
+} // GetWalletList returns list of trading wallets// GetWalletList returns list of trading wallets
 func (s *TradingBotService) GetWalletList(ctx context.Context, limit int) ([]models.TradingWallet, error) {
 	var wallets []models.TradingWallet
 
-	query := s.db.Order("total_profit DESC")
+	query := s.db.Order("created_at DESC")
 	if limit > 0 {
 		query = query.Limit(limit)
 	}

@@ -29,17 +29,6 @@ func (h *StatsHandler) RegisterRoutes(router *mux.Router) {
 }
 
 // GetPlatformStats handles GET /api/v1/stats
-// @Summary Get platform statistics
-// @Description Returns platform-wide statistics including volume, traders, and rankings
-// @Tags stats
-// @Accept json
-// @Produce json
-// @Param start_time query int false "Start time (Unix timestamp in seconds)" minimum(0)
-// @Param end_time query int false "End time (Unix timestamp in seconds)" minimum(0)
-// @Success 200 {object} dtos.StatsResponse "Statistics retrieved successfully"
-// @Failure 400 {object} map[string]string "Invalid request parameters"
-// @Failure 500 {object} map[string]string "Failed to get statistics"
-// @Router /api/v1/stats [get]
 func (h *StatsHandler) GetPlatformStats(w http.ResponseWriter, r *http.Request) {
 	// Parse request parameters
 	req := &dtos.StatsRequest{}

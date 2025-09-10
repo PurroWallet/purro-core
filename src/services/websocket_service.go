@@ -78,17 +78,17 @@ func (h *WebSocketHub) run() {
 			h.mutex.Lock()
 			h.clients[client] = true
 			h.mutex.Unlock()
-			
-			log.Printf("🔌 WebSocket client connected: %s (total: %d)", 
+
+			log.Printf("🔌 WebSocket client connected: %s (total: %d)",
 				client.ID, len(h.clients))
-			
+
 			// Send welcome message
 			welcome := WebSocketMessage{
 				Type:      "connection_established",
 				Data:      map[string]interface{}{"client_id": client.ID},
 				Timestamp: time.Now().Unix(),
 			}
-			
+
 			if data, err := json.Marshal(welcome); err == nil {
 				select {
 				case client.Send <- data:
@@ -106,8 +106,8 @@ func (h *WebSocketHub) run() {
 				client.Active = false
 			}
 			h.mutex.Unlock()
-			
-			log.Printf("🔌 WebSocket client disconnected: %s (total: %d)", 
+
+			log.Printf("🔌 WebSocket client disconnected: %s (total: %d)",
 				client.ID, len(h.clients))
 
 		case message := <-h.broadcast:
@@ -135,7 +135,7 @@ func (s *WebSocketService) HandleWebSocket(w http.ResponseWriter, r *http.Reques
 
 	// Generate client ID
 	clientID := generateClientID()
-	
+
 	client := &WebSocketClient{
 		ID:     clientID,
 		Hub:    s.hub,
@@ -219,31 +219,6 @@ func (c *WebSocketClient) readPump() {
 	}
 }
 
-// BroadcastTradeExecuted broadcasts when a trade is executed
-func (s *WebSocketService) BroadcastTradeExecuted(trade *models.BotTrade) {
-	message := WebSocketMessage{
-		Type: "trade_executed",
-		Data: map[string]interface{}{
-			"id":           trade.ID,
-			"wallet_addr":  trade.WalletAddr,
-			"token_pair":   trade.TokenPair,
-			"trade_type":   trade.TradeType,
-			"amount":       trade.Amount,
-			"price":        trade.Price,
-			"profit":       trade.Profit,
-			"status":       trade.Status,
-			"timestamp":    trade.Timestamp,
-		},
-		Timestamp: time.Now().Unix(),
-	}
-
-	if data, err := json.Marshal(message); err == nil {
-		s.hub.broadcast <- data
-	} else {
-		log.Printf("❌ Failed to marshal trade message: %v", err)
-	}
-}
-
 // BroadcastFundTransfer broadcasts when funds are transferred between wallets
 func (s *WebSocketService) BroadcastFundTransfer(transfer *models.FundTransfer) {
 	message := WebSocketMessage{
@@ -253,9 +228,7 @@ func (s *WebSocketService) BroadcastFundTransfer(transfer *models.FundTransfer) 
 			"from_address": transfer.FromAddress,
 			"to_address":   transfer.ToAddress,
 			"amount":       transfer.Amount,
-			"reason":       transfer.Reason,
 			"status":       transfer.Status,
-			"timestamp":    transfer.Timestamp,
 		},
 		Timestamp: time.Now().Unix(),
 	}
@@ -287,15 +260,11 @@ func (s *WebSocketService) BroadcastWalletBalanceChanged(wallet *models.TradingW
 	message := WebSocketMessage{
 		Type: "wallet_balance_changed",
 		Data: map[string]interface{}{
-			"id":           wallet.ID,
-			"address":      wallet.Address,
-			"balance":      wallet.Balance,
-			"total_trades": wallet.TotalTrades,
-			"total_profit": wallet.TotalProfit,
-			"win_count":    wallet.WinCount,
-			"loss_count":   wallet.LossCount,
-			"win_rate":     s.calculateWinRate(wallet.WinCount, wallet.LossCount),
-			"updated_at":   wallet.UpdatedAt,
+			"id":         wallet.ID,
+			"address":    wallet.Address,
+			"balance":    wallet.Balance,
+			"is_active":  wallet.IsActive,
+			"updated_at": wallet.UpdatedAt,
 		},
 		Timestamp: time.Now().Unix(),
 	}
@@ -338,24 +307,13 @@ func (s *WebSocketService) BroadcastSystemStatus(status map[string]interface{}) 
 }
 
 // GetConnectedClients returns the number of connected clients
-func (s *WebSocketService) GetConnectedClients() int {
-	s.hub.mutex.RLock()
-	defer s.hub.mutex.RUnlock()
+func (s *WebSocketService) GetConnectedClientCount() int {
 	return len(s.hub.clients)
 }
 
-// Helper functions
-func (s *WebSocketService) calculateWinRate(wins, losses int) float64 {
-	total := wins + losses
-	if total == 0 {
-		return 0
-	}
-	return float64(wins) / float64(total) * 100
-}
-
 func generateClientID() string {
-	return "client_" + time.Now().Format("20060102150405") + "_" + 
-		   time.Now().Format(".000")[1:]
+	return "client_" + time.Now().Format("20060102150405") + "_" +
+		time.Now().Format(".000")[1:]
 }
 
 // Close shuts down the websocket service

@@ -30,14 +30,6 @@ func (h *SyncHandler) RegisterRoutes(router *mux.Router) {
 }
 
 // SyncBlockchainData handles POST /sync
-// @Summary Sync blockchain data
-// @Description Triggers blockchain data synchronization (used by cronjob)
-// @Tags sync
-// @Accept json
-// @Produce json
-// @Success 200 {object} map[string]interface{} "Sync completed successfully"
-// @Failure 500 {object} map[string]string "Sync failed"
-// @Router /api/v1/sync [post]
 func (h *SyncHandler) SyncBlockchainData(w http.ResponseWriter, r *http.Request) {
 	// Execute aggregator sync
 	err := h.syncService.SyncAggregatorData(r.Context())
@@ -53,14 +45,6 @@ func (h *SyncHandler) SyncBlockchainData(w http.ResponseWriter, r *http.Request)
 }
 
 // GetSyncStatus handles GET /sync/status
-// @Summary Get sync status
-// @Description Returns current blockchain synchronization status for monitoring
-// @Tags sync
-// @Accept json
-// @Produce json
-// @Success 200 {object} map[string]interface{} "Sync status retrieved successfully"
-// @Failure 500 {object} map[string]string "Failed to get sync status"
-// @Router /api/v1/sync/status [get]
 func (h *SyncHandler) GetSyncStatus(w http.ResponseWriter, r *http.Request) {
 	status, err := h.syncService.GetSyncStatus(r.Context())
 	if err != nil {
