@@ -1,8 +1,22 @@
 package service
 
 import (
+	"context"
+	"fmt"
+
 	"github.com/purro-wallet/purro-core/src/models"
 )
+
+// SendFundsToWallet sends funds from the root wallet to a specific wallet address
+// It's a public wrapper around the private sendEthFromRoot method
+func (s *TradingBotService) SendFundsToWallet(ctx context.Context, toAddress string, amountEth float64) (string, error) {
+	if s.rootWallet == nil {
+		return "", fmt.Errorf("root wallet not initialized")
+	}
+
+	// Call the private method to send funds
+	return s.sendEthFromRoot(ctx, toAddress, amountEth)
+}
 
 // getFundingAmount calculates how much ETH to send to a wallet based on its current balance
 func (s *TradingBotService) getFundingAmount(currentBalance float64) float64 {

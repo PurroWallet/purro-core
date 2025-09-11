@@ -30,7 +30,9 @@ func (s *TradingBotService) initRootWallet(ctx context.Context) error {
 		}
 
 		rootWallet.Balance = balance
-		s.db.Save(&rootWallet)
+		if err := s.db.Model(&rootWallet).UpdateColumn("balance", balance).Error; err != nil {
+			log.Printf("⚠️ Failed to update root wallet balance: %v", err)
+		}
 
 		log.Printf("💰 Root wallet balance: %.4f ETH", balance)
 		return nil

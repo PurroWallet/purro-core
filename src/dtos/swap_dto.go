@@ -1,6 +1,54 @@
 package dtos
 
 // ====================
+// Test Swap API DTOs
+// ====================
+
+// SwapRequest represents a unified swap request
+type SwapRequest struct {
+	FromToken       string               `json:"fromToken" example:"0x0000000000000000000000000000000000000000"` // Native HYPE or token address
+	ToToken         string               `json:"toToken" example:"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"`   // Target token address
+	Amount          float64              `json:"amount" example:"0.01"`                                          // Amount of fromToken to swap
+	WalletID        string               `json:"walletId,omitempty"`                                             // Optional: If provided, use this wallet
+	ExecuteSwap     bool                 `json:"executeSwap" example:"false"`                                    // If true, execute; if false, quote only
+	AutoWrap        bool                 `json:"autoWrap" example:"true"`                                        // If true, automatically wrap HYPE to WHYPE if needed
+	TransactionData *SwapTransactionData `json:"transactionData,omitempty"`                                      // Optional: Raw transaction data for direct execution
+}
+
+// Legacy - kept for backward compatibility
+type TestSwapRequest struct {
+	FromToken   string  `json:"fromToken" example:"0x0000000000000000000000000000000000000000"` // ETH is zero address
+	ToToken     string  `json:"toToken" example:"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"`   // USDC
+	Amount      float64 `json:"amount" example:"0.01"`                                          // Amount of fromToken to swap
+	WalletID    string  `json:"walletId,omitempty"`                                             // Optional: If provided, use this wallet for the swap
+	ExecuteSwap bool    `json:"executeSwap" example:"false"`                                    // If true, execute the swap; if false, just get a quote
+}
+
+// SwapTransactionData represents transaction data sent from frontend
+type SwapTransactionData struct {
+	To      string `json:"to"`                // Contract address to send transaction to
+	Data    string `json:"data"`              // Transaction calldata
+	Value   string `json:"value"`             // Transaction value in hex format
+	ChainId string `json:"chainId,omitempty"` // Chain ID in hex format (e.g., "0x3e7")
+}
+
+// TestSwapResponse represents a response with swap details
+type TestSwapResponse struct {
+	Success           bool   `json:"success"`
+	Message           string `json:"message,omitempty"`
+	FromToken         string `json:"fromToken,omitempty"`
+	ToToken           string `json:"toToken,omitempty"`
+	FromAmount        string `json:"fromAmount,omitempty"`
+	ToAmount          string `json:"toAmount,omitempty"`
+	EstimatedGasUsd   string `json:"estimatedGasUsd,omitempty"`
+	Protocol          string `json:"protocol,omitempty"`
+	FeeRecipient      string `json:"feeRecipient,omitempty"`
+	FeeBips           int    `json:"feeBips,omitempty"`
+	TxHash            string `json:"txHash,omitempty"`
+	AggregatorAddress string `json:"aggregatorAddress,omitempty"`
+}
+
+// ====================
 // Swap Volume API DTOs
 // ====================
 
@@ -65,11 +113,11 @@ type SwapTransactionDTO struct {
 	TokenOutAddress  string  `json:"token_out_address"`
 	TokenInSymbol    string  `json:"token_in_symbol"`
 	TokenOutSymbol   string  `json:"token_out_symbol"`
-	AmountIn         string  `json:"amount_in"`          // Raw amount
-	AmountOut        string  `json:"amount_out"`         // Raw amount
-	AmountInDecimal  float64 `json:"amount_in_decimal"`  // Real amount (from DB)
-	AmountOutDecimal float64 `json:"amount_out_decimal"` // Real amount (from DB)
-	TokenInPriceUSD  float64 `json:"token_in_price_usd"` // Token IN price (from DB)
+	AmountIn         string  `json:"amount_in"`           // Raw amount
+	AmountOut        string  `json:"amount_out"`          // Raw amount
+	AmountInDecimal  float64 `json:"amount_in_decimal"`   // Real amount (from DB)
+	AmountOutDecimal float64 `json:"amount_out_decimal"`  // Real amount (from DB)
+	TokenInPriceUSD  float64 `json:"token_in_price_usd"`  // Token IN price (from DB)
 	TokenOutPriceUSD float64 `json:"token_out_price_usd"` // Token OUT price (from DB)
 	VolumeUSD        float64 `json:"volume_usd"`
 	Timestamp        int64   `json:"timestamp"` // Unix timestamp

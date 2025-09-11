@@ -12,6 +12,11 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 )
 
+// GetWalletBalance gets the ETH balance of an address from the blockchain
+func (s *TradingBotService) GetWalletBalance(ctx context.Context, address string) (float64, error) {
+	return s.getEthBalance(address)
+}
+
 // getEthBalance gets the ETH balance of an address
 func (s *TradingBotService) getEthBalance(address string) (float64, error) {
 	return s.blockchainSvc.GetEthBalance(address)

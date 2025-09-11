@@ -172,12 +172,12 @@ type TradingConfig struct {
 	BotEnabled                bool    `gorm:"default:true" json:"bot_enabled"`                              // Master switch
 	TradingIntervalMinSeconds int     `gorm:"default:30" json:"trading_interval_min_seconds"`               // Min seconds between trades
 	TradingIntervalMaxSeconds int     `gorm:"default:300" json:"trading_interval_max_seconds"`              // Max seconds between trades
-	MinTradeAmount            float64 `gorm:"type:decimal(20,8);default:0.1" json:"min_trade_amount"`       // Min ETH per trade
-	MaxTradeAmount            float64 `gorm:"type:decimal(20,8);default:10" json:"max_trade_amount"`        // Max ETH per trade
-	InitialWalletBalance      float64 `gorm:"type:decimal(20,8);default:100" json:"initial_wallet_balance"` // Starting balance for new wallets
-	MinBalanceThreshold       float64 `gorm:"type:decimal(20,8);default:1" json:"min_balance_threshold"`    // Rebalance when below this
-	RebalanceAmount           float64 `gorm:"type:decimal(20,8);default:50" json:"rebalance_amount"`        // Amount to transfer during rebalance
-	GasPriceGwei              int     `gorm:"default:20" json:"gas_price_gwei"`                             // Gas price in Gwei
+	MinTradeAmount            float64 `gorm:"type:decimal(20,8);default:0.001" json:"min_trade_amount"`      // Min HYPE per trade (~$0.05)
+	MaxTradeAmount            float64 `gorm:"type:decimal(20,8);default:0.01" json:"max_trade_amount"`       // Max HYPE per trade (~$0.5)
+	InitialWalletBalance      float64 `gorm:"type:decimal(20,8);default:0.01" json:"initial_wallet_balance"` // Starting balance for new wallets (~$0.5 HYPE)
+	MinBalanceThreshold       float64 `gorm:"type:decimal(20,8);default:0.005" json:"min_balance_threshold"` // Rebalance when below this (~$0.25 HYPE)
+	RebalanceAmount           float64 `gorm:"type:decimal(20,8);default:0.01" json:"rebalance_amount"`       // Amount to transfer during rebalance (~$0.5 HYPE)
+	GasPriceGwei              int     `gorm:"default:8" json:"gas_price_gwei"`                              // Gas price in Gwei (optimized for HYPE)
 	MaxActiveWallets          int     `gorm:"default:10" json:"max_active_wallets"`                         // Max wallets that can trade
 	UpdatedAt                 int64   `gorm:"autoUpdateTime:milli" json:"updated_at"`
 	CreatedAt                 int64   `gorm:"autoCreateTime:milli" json:"created_at"`

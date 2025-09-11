@@ -39,9 +39,19 @@ func (h *TradingBotHandler) RegisterRoutes(router *mux.Router) {
 	router.HandleFunc("/wallets/root/privatekey", h.GetRootWalletPrivateKey).Methods("GET")
 	router.HandleFunc("/wallets/root", h.GetRootWalletInfo).Methods("GET")
 	router.HandleFunc("/wallets/fund", h.FundWallets).Methods("POST")
+	router.HandleFunc("/wallets/sync-balances", h.SyncWalletBalances).Methods("POST")
+
+	// Network management API
+	router.HandleFunc("/network/migration-plan", h.GetNetworkMigrationPlan).Methods("GET")
 
 	// Trading overview API
 	router.HandleFunc("/trading/overview", h.GetTradingOverview).Methods("GET")
+
+	// Unified Swap API - single endpoint that handles all swap functionality
+	router.HandleFunc("/swap", h.UnifiedSwap).Methods("POST") // Unified endpoint handling all swap operations
+
+	// Token API
+	router.HandleFunc("/tokens/approve", h.ApproveToken).Methods("POST") // Token approval for swap
 }
 
 // HandleWebSocket handles websocket connections
@@ -157,8 +167,16 @@ func (h *TradingBotHandler) GetWalletPrivateKey(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// Get the wallet address
+	walletAddress, err := h.tradingBotService.GetWalletAddress(r.Context(), walletID)
+	if err != nil {
+		utils.RespondWithError(w, http.StatusInternalServerError, "Failed to get wallet address: "+err.Error())
+		return
+	}
+
 	utils.RespondWithJSON(w, http.StatusOK, map[string]interface{}{
 		"wallet_id":   walletID,
+		"address":     walletAddress,
 		"private_key": privateKey,
 		"warning":     "CAUTION: Private key exposure is a security risk. This is for testing only.",
 	})
