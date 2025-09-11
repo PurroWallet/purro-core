@@ -90,13 +90,13 @@ func (s *NewAggregatorSyncService) SyncAggregatorData(ctx context.Context) error
 	// Step 4: Calculate sync range (limit to max 100 blocks per sync with 10-block overlap)
 	const MAX_BLOCKS_PER_SYNC = 100
 	const OVERLAP_BLOCKS = 10
-	
+
 	fromBlock := syncStatus.LastSyncedBlock + 1 - OVERLAP_BLOCKS
 	// Ensure fromBlock doesn't go below start block
 	if fromBlock < constants.SYNC_START_BLOCK {
 		fromBlock = constants.SYNC_START_BLOCK
 	}
-	
+
 	toBlock := latestBlock
 	if toBlock-fromBlock > MAX_BLOCKS_PER_SYNC {
 		toBlock = fromBlock + MAX_BLOCKS_PER_SYNC
@@ -110,10 +110,10 @@ func (s *NewAggregatorSyncService) SyncAggregatorData(ctx context.Context) error
 
 	// Step 5: Get internal transactions to fee recipient AND token transfers (dual detection)
 	fmt.Printf("🔍 Starting dual detection: internal transactions + token transfers...\n")
-	
+
 	var swapsFromInternal, swapsFromTokens int
 	var errorMsg string
-	
+
 	// Detection Path A: Internal transactions (existing logic)
 	internalTxs, err := s.etherscanAPI.GetInternalTransactions(constants.FEE_RECIPIENT, fromBlock, toBlock)
 	if err != nil {
@@ -124,16 +124,16 @@ func (s *NewAggregatorSyncService) SyncAggregatorData(ctx context.Context) error
 		fmt.Printf("📊 Found %d internal transactions to fee recipient\n", len(internalTxs.Result))
 		swapsFromInternal = s.processInternalTransactions(internalTxs.Result)
 	}
-	
+
 	// Detection Path B: Token transfers (new logic)
 	fmt.Printf("🔍 Starting token transfer detection...\n")
 	swapsFromTokens = s.processTokenTransfers(fromBlock, toBlock)
-	
+
 	// Step 6: Calculate total swaps detected (with proper deduplication)
 	// Since both methods use FirstOrCreate with tx_hash, duplicates are automatically handled
 	// The counts returned are actual new swaps created, so simple addition is correct
 	swapsDetected := swapsFromInternal + swapsFromTokens
-	fmt.Printf("🎯 Dual Detection Summary: %d (internal) + %d (token transfers) = %d total new swaps\n", 
+	fmt.Printf("🎯 Dual Detection Summary: %d (internal) + %d (token transfers) = %d total new swaps\n",
 		swapsFromInternal, swapsFromTokens, swapsDetected)
 
 	// Step 7: Update user trading activities
@@ -150,10 +150,10 @@ func (s *NewAggregatorSyncService) SyncAggregatorData(ctx context.Context) error
 	// Step 8: Update sync status
 	// Calculate actual new synced block (subtract overlap to avoid double counting)
 	actualSyncedBlock := toBlock
-	if syncStatus.LastSyncedBlock > 0 && fromBlock == syncStatus.LastSyncedBlock + 1 - OVERLAP_BLOCKS {
+	if syncStatus.LastSyncedBlock > 0 && fromBlock == syncStatus.LastSyncedBlock+1-OVERLAP_BLOCKS {
 		actualSyncedBlock = toBlock // Only update if we processed new blocks beyond overlap
 	}
-	
+
 	transfersFound := 0
 	if internalTxs != nil {
 		transfersFound = len(internalTxs.Result)
@@ -237,7 +237,7 @@ func (s *NewAggregatorSyncService) processTokenTransfers(fromBlock, toBlock int6
 
 	// Group transfers by transaction hash
 	txGroups := s.groupTransfersByTransaction(tokenTransfers.Result)
-	
+
 	swapsDetected := 0
 	validSwaps := 0
 
@@ -246,7 +246,7 @@ func (s *NewAggregatorSyncService) processTokenTransfers(fromBlock, toBlock int6
 	// Step 1: Filter transactions involving aggregator and collect txHashes
 	var candidateTxHashes []string
 	candidateTransfers := make(map[string][]dtos.TokenTransferEvent)
-	
+
 	for txHash, transfers := range txGroups {
 		// Check if this transaction involves aggregator
 		if s.isAggregatorTransaction(transfers) {
@@ -254,12 +254,12 @@ func (s *NewAggregatorSyncService) processTokenTransfers(fromBlock, toBlock int6
 			candidateTransfers[txHash] = transfers
 		}
 	}
-	
+
 	fmt.Printf("🔍 Found %d candidate aggregator transactions, batch validating fees...\n", len(candidateTxHashes))
-	
+
 	// Step 2: Batch validate all candidate transactions for fee payments
 	feeValidationResults := s.batchValidateFeesInRange(fromBlock, toBlock, candidateTxHashes)
-	
+
 	// Step 3: Process only transactions with valid fee payments
 	for txHash, transfers := range candidateTransfers {
 		// Skip transactions without valid fee payments
@@ -312,12 +312,12 @@ func (s *NewAggregatorSyncService) processTokenTransfers(fromBlock, toBlock int6
 // groupTransfersByTransaction groups token transfers by transaction hash
 func (s *NewAggregatorSyncService) groupTransfersByTransaction(transfers []dtos.TokenTransferEvent) map[string][]dtos.TokenTransferEvent {
 	groups := make(map[string][]dtos.TokenTransferEvent)
-	
+
 	for _, transfer := range transfers {
 		txHash := transfer.Hash
 		groups[txHash] = append(groups[txHash], transfer)
 	}
-	
+
 	return groups
 }
 
@@ -326,20 +326,20 @@ func (s *NewAggregatorSyncService) groupTransfersByTransaction(transfers []dtos.
 // all transfers should involve the aggregator. This validates it's a real swap.
 func (s *NewAggregatorSyncService) isAggregatorTransaction(transfers []dtos.TokenTransferEvent) bool {
 	aggregatorAddr := strings.ToLower(constants.AGGREGATOR_ADDRESS)
-	
-	// Since we're getting transfers FOR the aggregator address, 
-	// we should always have aggregator involvement. 
+
+	// Since we're getting transfers FOR the aggregator address,
+	// we should always have aggregator involvement.
 	// But let's be extra safe and verify.
 	for _, transfer := range transfers {
 		fromAddr := strings.ToLower(transfer.From)
 		toAddr := strings.ToLower(transfer.To)
-		
+
 		// Check if aggregator is involved (sending or receiving)
 		if fromAddr == aggregatorAddr || toAddr == aggregatorAddr {
 			return true
 		}
 	}
-	
+
 	// This should rarely happen now since we filter by aggregator
 	return false
 }
@@ -348,31 +348,31 @@ func (s *NewAggregatorSyncService) isAggregatorTransaction(transfers []dtos.Toke
 func (s *NewAggregatorSyncService) detectSwappedTokensFromTransfers(transfers []dtos.TokenTransferEvent, userAddress string) (*TokenSwapInfo, error) {
 	userAddr := strings.ToLower(userAddress)
 	aggregatorAddr := strings.ToLower(constants.AGGREGATOR_ADDRESS)
-	
+
 	var fromToken, toToken, fromSymbol, toSymbol, amountIn, amountOut string
-	
+
 	// FIRST: Check if user sent native HYPE to aggregator (via transaction value)
 	// Get the transaction hash from first transfer to check transaction details
 	if len(transfers) > 0 {
 		txHash := transfers[0].Hash
 		txDetails, err := s.etherscanAPI.GetTransactionDetails(txHash)
-		if err == nil && strings.EqualFold(txDetails.Result.From, userAddress) && 
-		   strings.EqualFold(txDetails.Result.To, constants.AGGREGATOR_ADDRESS) &&
-		   txDetails.Result.Value != "0" && txDetails.Result.Value != "" {
+		if err == nil && strings.EqualFold(txDetails.Result.From, userAddress) &&
+			strings.EqualFold(txDetails.Result.To, constants.AGGREGATOR_ADDRESS) &&
+			txDetails.Result.Value != "0" && txDetails.Result.Value != "" {
 			// User sent native HYPE to aggregator - store as WHYPE for consistency
 			fromToken = constants.WHYPE_ADDRESS // Store WHYPE address in database
-			fromSymbol = "WHYPE" // Use WHYPE symbol for consistency
+			fromSymbol = "WHYPE"                // Use WHYPE symbol for consistency
 			amountIn = txDetails.Result.Value
 			fmt.Printf("🟢 FROM token detected: Native HYPE input → storing as WHYPE (%s), amount: %s\n", constants.WHYPE_ADDRESS, amountIn)
 		}
 	}
-	
+
 	// Extract token addresses involved in transfers
 	tokenAddresses := make(map[string]bool)
 	for _, transfer := range transfers {
 		tokenAddresses[strings.ToLower(transfer.ContractAddress)] = true
 	}
-	
+
 	// Get token information for all involved tokens
 	var tokenAddressList []string
 	for addr := range tokenAddresses {
@@ -380,7 +380,7 @@ func (s *NewAggregatorSyncService) detectSwappedTokensFromTransfers(transfers []
 			tokenAddressList = append(tokenAddressList, addr)
 		}
 	}
-	
+
 	tokensInfo := make(map[string]*api.TokenInfo)
 	if len(tokenAddressList) > 0 {
 		apiTokensInfo, err := s.geckoTerminalAPI.GetTokensInfo(tokenAddressList)
@@ -388,10 +388,10 @@ func (s *NewAggregatorSyncService) detectSwappedTokensFromTransfers(transfers []
 			tokensInfo = apiTokensInfo
 		}
 	}
-	
+
 	// Cache token info to database
 	s.cacheTokensInfo(tokensInfo)
-	
+
 	// Enhanced swap pattern analysis for aggregator-specific detection
 	// Pattern 1: Direct user → aggregator → user swaps
 	// Pattern 2: Multi-hop swaps where aggregator is intermediary
@@ -399,7 +399,7 @@ func (s *NewAggregatorSyncService) detectSwappedTokensFromTransfers(transfers []
 		transferFromAddr := strings.ToLower(transfer.From)
 		transferToAddr := strings.ToLower(transfer.To)
 		contractAddr := strings.ToLower(transfer.ContractAddress)
-		
+
 		// FROM token: User sends to aggregator (input of swap) - only if not already detected as native HYPE
 		if transferFromAddr == userAddr && transferToAddr == aggregatorAddr && fromToken == "" {
 			fromToken = contractAddr
@@ -409,10 +409,10 @@ func (s *NewAggregatorSyncService) detectSwappedTokensFromTransfers(transfers []
 			} else {
 				fromSymbol = "Unknown"
 			}
-			fmt.Printf("🟢 FROM token detected: User → Aggregator, %s (%s), amount: %s\n", 
+			fmt.Printf("🟢 FROM token detected: User → Aggregator, %s (%s), amount: %s\n",
 				fromSymbol, contractAddr, amountIn)
 		}
-		
+
 		// TO token: Aggregator sends to user (output of swap)
 		if transferFromAddr == aggregatorAddr && transferToAddr == userAddr {
 			toToken = contractAddr
@@ -422,26 +422,26 @@ func (s *NewAggregatorSyncService) detectSwappedTokensFromTransfers(transfers []
 			} else {
 				toSymbol = "Unknown"
 			}
-			fmt.Printf("🟡 TO token detected: Aggregator → User, %s (%s), amount: %s\n", 
+			fmt.Printf("🟡 TO token detected: Aggregator → User, %s (%s), amount: %s\n",
 				toSymbol, contractAddr, amountOut)
 		}
-		
+
 		// Additional pattern: Aggregator receives tokens (could be FROM token via intermediate)
 		if transferToAddr == aggregatorAddr && transferFromAddr != userAddr && fromToken == "" {
 			// This might be a multi-hop where token comes to aggregator from somewhere else
 			// but originates from user. We'll use this as fallback FROM token.
-			fmt.Printf("🔵 Potential FROM token: %s → Aggregator, %s (%s), amount: %s\n", 
+			fmt.Printf("🔵 Potential FROM token: %s → Aggregator, %s (%s), amount: %s\n",
 				transferFromAddr, contractAddr, contractAddr, transfer.Value)
 		}
-		
-		// Additional pattern: Aggregator sends tokens (could be TO token via intermediate)  
+
+		// Additional pattern: Aggregator sends tokens (could be TO token via intermediate)
 		if transferFromAddr == aggregatorAddr && transferToAddr != userAddr && toToken == "" {
 			// This might be aggregator sending to an intermediate before reaching user
-			fmt.Printf("🟠 Potential TO token: Aggregator → %s, %s (%s), amount: %s\n", 
+			fmt.Printf("🟠 Potential TO token: Aggregator → %s, %s (%s), amount: %s\n",
 				transferToAddr, contractAddr, contractAddr, transfer.Value)
 		}
 	}
-	
+
 	// Set defaults if not found
 	if fromToken == "" {
 		fromToken = constants.WHYPE_ADDRESS // Use WHYPE instead of native HYPE for consistency
@@ -453,14 +453,14 @@ func (s *NewAggregatorSyncService) detectSwappedTokensFromTransfers(transfers []
 		toSymbol = "Unknown"
 		amountOut = "0"
 	}
-	
+
 	// CONSISTENCY FIX: Convert native HYPE TO token to WHYPE
 	if toToken == "0x0000000000000000000000000000000000000000" || toToken == constants.NATIVE_HYPE {
 		toToken = constants.WHYPE_ADDRESS // Convert native HYPE to WHYPE for consistency
 		toSymbol = "WHYPE"
 		fmt.Printf("🔄 TO token converted: Native HYPE → WHYPE (%s), amount: %s\n", constants.WHYPE_ADDRESS, amountOut)
 	}
-	
+
 	return &TokenSwapInfo{
 		FromToken:  fromToken,
 		ToToken:    toToken,
@@ -477,7 +477,7 @@ func (s *NewAggregatorSyncService) createSwapFromTokenTransfers(txHash, userAddr
 	if len(transfers) == 0 {
 		return nil
 	}
-	
+
 	firstTransfer := transfers[0]
 	blockNum, _ := strconv.ParseInt(firstTransfer.BlockNumber, 10, 64)
 	timestamp, _ := strconv.ParseInt(firstTransfer.TimeStamp, 10, 64)
@@ -494,10 +494,10 @@ func (s *NewAggregatorSyncService) createSwapFromTokenTransfers(txHash, userAddr
 		TokenOutSymbol:   tokenInfo.ToSymbol,
 		AmountIn:         tokenInfo.AmountIn,
 		AmountOut:        tokenInfo.AmountOut,
-		AmountInDecimal:  0,  // Not used in sync service
-		AmountOutDecimal: 0,  // Not used in sync service
-		TokenInPriceUSD:  0,  // Not used in sync service
-		TokenOutPriceUSD: 0,  // Not used in sync service
+		AmountInDecimal:  0, // Not used in sync service
+		AmountOutDecimal: 0, // Not used in sync service
+		TokenInPriceUSD:  0, // Not used in sync service
+		TokenOutPriceUSD: 0, // Not used in sync service
 		VolumeUSD:        s.calculateVolumeUSD(tokenInfo),
 		Timestamp:        timestamp,
 	}
@@ -636,8 +636,8 @@ func (s *NewAggregatorSyncService) extractSwapAmounts(logs []dtos.TransactionRec
 		}
 	}
 
-	// Special case: If TO token is native HYPE (0x0000...) or WHYPE, extract amount from internal transactions  
-	if (toToken == "0x0000000000000000000000000000000000000000" || toToken == constants.NATIVE_HYPE || 
+	// Special case: If TO token is native HYPE (0x0000...) or WHYPE, extract amount from internal transactions
+	if (toToken == "0x0000000000000000000000000000000000000000" || toToken == constants.NATIVE_HYPE ||
 		toToken == constants.WHYPE_ADDRESS) && amountOut == "0" {
 		fmt.Printf("🔍 Extracting HYPE/WHYPE amount from internal transactions...\n")
 		hyeAmount, err := s.extractHYPEAmountFromInternalTx(txHash, userAddr)
@@ -654,7 +654,7 @@ func (s *NewAggregatorSyncService) extractSwapAmounts(logs []dtos.TransactionRec
 // extractHYPEAmountFromInternalTx extracts HYPE amount user receives from internal transactions
 func (s *NewAggregatorSyncService) extractHYPEAmountFromInternalTx(txHash, userAddress string) (string, error) {
 	userAddr := strings.ToLower(userAddress)
-	
+
 	// Get transaction details first
 	txDetails, err := s.etherscanAPI.GetTransactionDetails(txHash)
 	if err != nil {
@@ -681,7 +681,7 @@ func (s *NewAggregatorSyncService) extractHYPEAmountFromInternalTx(txHash, userA
 	internalTxs, err := s.etherscanAPI.GetInternalTransactions(constants.AGGREGATOR_ADDRESS, blockNumber, blockNumber)
 	if err != nil {
 		fmt.Printf("⚠️ Failed to get internal transactions: %v - trying with aggregator address\n", err)
-		
+
 		// Alternative: Try to get all internal transactions by querying with user address
 		// This is a fallback approach since we need to find HYPE sent TO the user
 		return "0", nil
@@ -690,11 +690,11 @@ func (s *NewAggregatorSyncService) extractHYPEAmountFromInternalTx(txHash, userA
 	// Look for internal transactions in the same txHash that send HYPE to user
 	for _, internalTx := range internalTxs.Result {
 		if strings.EqualFold(internalTx.Hash, txHash) &&
-		   strings.ToLower(internalTx.To) == userAddr &&
-		   internalTx.Value != "" && internalTx.Value != "0" &&
-		   internalTx.IsError == "0" {
-			
-			fmt.Printf("✅ Found internal HYPE transfer to user: %s HYPE (from %s)\n", 
+			strings.ToLower(internalTx.To) == userAddr &&
+			internalTx.Value != "" && internalTx.Value != "0" &&
+			internalTx.IsError == "0" {
+
+			fmt.Printf("✅ Found internal HYPE transfer to user: %s HYPE (from %s)\n",
 				internalTx.Value, s.maskAddress(internalTx.From))
 			return internalTx.Value, nil
 		}
@@ -879,7 +879,7 @@ func (s *NewAggregatorSyncService) determineSwapTokens(logs []dtos.TransactionRe
 			toToken = unknownToken
 		}
 	}
-	
+
 	// FINAL CONSISTENCY CHECK: Convert any remaining native HYPE to WHYPE
 	if fromToken.Address == "0x0000000000000000000000000000000000000000" || fromToken.Address == constants.NATIVE_HYPE {
 		fromToken = &api.TokenInfo{
@@ -891,7 +891,7 @@ func (s *NewAggregatorSyncService) determineSwapTokens(logs []dtos.TransactionRe
 	if toToken.Address == "0x0000000000000000000000000000000000000000" || toToken.Address == constants.NATIVE_HYPE {
 		toToken = &api.TokenInfo{
 			Address: constants.WHYPE_ADDRESS,
-			Symbol:  "WHYPE", 
+			Symbol:  "WHYPE",
 			Name:    "Wrapped HYPE",
 		}
 	}
@@ -996,13 +996,15 @@ func (s *NewAggregatorSyncService) cacheTokensInfo(tokensInfo map[string]*api.To
 		result := s.db.Where("address = ?", tokenInfo.Address).First(&existingToken)
 
 		if result.Error == nil {
-			// Update existing token info
-			s.db.Model(&existingToken).Updates(models.TokenInfo{
-				Symbol:   tokenInfo.Symbol,
-				Name:     tokenInfo.Name,
-				Decimals: tokenInfo.Decimals,
-				PriceUSD: tokenInfo.PriceUSD,
+			// Update existing token info (fields except price)
+			s.db.Model(&existingToken).Updates(map[string]interface{}{
+				"symbol":   tokenInfo.Symbol,
+				"name":     tokenInfo.Name,
+				"decimals": tokenInfo.Decimals,
 			})
+
+			// Update price separately (column name mismatch with struct field)
+			s.db.Model(&existingToken).UpdateColumn("price_usd", tokenInfo.PriceUSD)
 		} else {
 			// Create new token info
 			newToken := models.TokenInfo{
@@ -1010,9 +1012,11 @@ func (s *NewAggregatorSyncService) cacheTokensInfo(tokensInfo map[string]*api.To
 				Symbol:   tokenInfo.Symbol,
 				Name:     tokenInfo.Name,
 				Decimals: tokenInfo.Decimals,
-				PriceUSD: tokenInfo.PriceUSD,
 			}
 			s.db.Create(&newToken)
+
+			// Update price separately after creation
+			s.db.Model(&newToken).UpdateColumn("price_usd", tokenInfo.PriceUSD)
 		}
 	}
 }
@@ -1048,10 +1052,10 @@ func (s *NewAggregatorSyncService) createSwapFromFeePayment(internalTx dtos.Inte
 		TokenOutSymbol:   tokenInfo.ToSymbol,
 		AmountIn:         tokenInfo.AmountIn,
 		AmountOut:        tokenInfo.AmountOut,
-		AmountInDecimal:  0,  // Not used in sync service
-		AmountOutDecimal: 0,  // Not used in sync service
-		TokenInPriceUSD:  0,  // Not used in sync service
-		TokenOutPriceUSD: 0,  // Not used in sync service
+		AmountInDecimal:  0, // Not used in sync service
+		AmountOutDecimal: 0, // Not used in sync service
+		TokenInPriceUSD:  0, // Not used in sync service
+		TokenOutPriceUSD: 0, // Not used in sync service
 		VolumeUSD:        s.calculateVolumeUSD(tokenInfo),
 		Timestamp:        timestamp, // Use Unix timestamp directly
 	}
@@ -1104,7 +1108,7 @@ func (s *NewAggregatorSyncService) getTokenDecimalsWithFallback(tokenAddress, sy
 	// Special case: Native HYPE or WHYPE - normalize to WHYPE for consistency
 	actualTokenAddress := tokenAddress
 	if tokenAddress == constants.NATIVE_HYPE || tokenAddress == "0x0000000000000000000000000000000000000000" ||
-	   strings.ToUpper(symbol) == "HYPE" {
+		strings.ToUpper(symbol) == "HYPE" {
 		actualTokenAddress = constants.WHYPE_ADDRESS
 		fmt.Printf("🔢 Native HYPE detected, using WHYPE decimals (18)\n")
 		return 18
@@ -1113,7 +1117,7 @@ func (s *NewAggregatorSyncService) getTokenDecimalsWithFallback(tokenAddress, sy
 		fmt.Printf("🔢 WHYPE detected (%s), using 18 decimals\n", symbol)
 		return 18
 	}
-	
+
 	// First try database using actual token address
 	var tokenInfo models.TokenInfo
 	result := s.db.Where("address = ?", strings.ToLower(actualTokenAddress)).First(&tokenInfo)
@@ -1121,7 +1125,8 @@ func (s *NewAggregatorSyncService) getTokenDecimalsWithFallback(tokenAddress, sy
 	if result.Error == nil && tokenInfo.Decimals > 0 {
 		// Check if cache is fresh (within 1 minute)
 		now := time.Now().UnixMilli()
-		timeSinceUpdate := time.Duration(now-tokenInfo.LastUpdated) * time.Millisecond
+		lastUpdatedMilli := tokenInfo.LastUpdated.UnixMilli()
+		timeSinceUpdate := time.Duration(now-lastUpdatedMilli) * time.Millisecond
 
 		if timeSinceUpdate <= 1*time.Minute {
 			return tokenInfo.Decimals
@@ -1153,7 +1158,7 @@ func (s *NewAggregatorSyncService) getTokenDecimalsWithFallback(tokenAddress, sy
 func (s *NewAggregatorSyncService) parseTokenAmountWithDecimals(value string, decimals int) float64 {
 	var amount float64
 	var err error
-	
+
 	// Handle hex values (like 0x38d7ea4c68000)
 	if strings.HasPrefix(value, "0x") {
 		// Parse hex to uint64 first
@@ -1170,7 +1175,7 @@ func (s *NewAggregatorSyncService) parseTokenAmountWithDecimals(value string, de
 			return 0.0
 		}
 	}
-	
+
 	divisor := math.Pow(10, float64(decimals))
 	result := amount / divisor
 	fmt.Printf("🔢 Parsed amount: %s → %.18f (decimals: %d)\n", value, result, decimals)
@@ -1329,24 +1334,29 @@ func (s *NewAggregatorSyncService) createDatabaseSwap(swap *dtos.SwapTransaction
 func (s *NewAggregatorSyncService) getTokenPrice(tokenAddress string) float64 {
 	// CONSISTENCY FIX: Map native HYPE to WHYPE price
 	actualTokenAddress := tokenAddress
-	if strings.ToLower(tokenAddress) == strings.ToLower(constants.NATIVE_HYPE) || 
-	   tokenAddress == "0x0000000000000000000000000000000000000000" {
+	if strings.ToLower(tokenAddress) == strings.ToLower(constants.NATIVE_HYPE) ||
+		tokenAddress == "0x0000000000000000000000000000000000000000" {
 		actualTokenAddress = constants.WHYPE_ADDRESS
 		fmt.Printf("🔄 Price lookup: Native HYPE (%s) → WHYPE (%s)\n", tokenAddress, actualTokenAddress)
 	}
-	
+
 	var tokenInfo models.TokenInfo
 	result := s.db.Where("address = ?", strings.ToLower(actualTokenAddress)).First(&tokenInfo)
 
 	// Check if token exists and is fresh (updated within 1 minute)
 	if result.Error == nil {
+		// Get price from the database field (need to use the column name due to struct field name mismatch)
+		var price float64
+		s.db.Model(&tokenInfo).Select("price_usd").Scan(&price)
+
 		// Convert Unix timestamp (milliseconds) to time.Duration for freshness check
 		now := time.Now().UnixMilli()
-		timeSinceUpdate := time.Duration(now-tokenInfo.LastUpdated) * time.Millisecond
+		lastUpdatedMilli := tokenInfo.LastUpdated.UnixMilli()
+		timeSinceUpdate := time.Duration(now-lastUpdatedMilli) * time.Millisecond
 
-		if timeSinceUpdate <= 1*time.Minute {
+		if timeSinceUpdate <= 1*time.Minute && price > 0 {
 			// Cache is fresh, use cached price
-			return tokenInfo.PriceUSD
+			return price
 		}
 
 		// Cache is stale, refresh from GeckoTerminal
@@ -1359,7 +1369,7 @@ func (s *NewAggregatorSyncService) getTokenPrice(tokenAddress string) float64 {
 		}
 
 		// If refresh failed, use cached price as fallback
-		return tokenInfo.PriceUSD
+		return price
 	}
 
 	// Token not in database, fetch from GeckoTerminal
@@ -1397,30 +1407,30 @@ func (s *NewAggregatorSyncService) validateFeePaymentForTransaction(txHash strin
 		fmt.Printf("⚠️ Failed to get transaction details for %s: %v\n", txHash, err)
 		return false
 	}
-	
+
 	// Check if transaction is TO fee recipient (native HYPE payment)
 	if strings.EqualFold(txDetails.Result.To, constants.FEE_RECIPIENT) {
 		fmt.Printf("✅ Transaction %s has native fee payment to %s\n", txHash, constants.FEE_RECIPIENT)
 		return true
 	}
-	
+
 	blockNumber, _ := strconv.ParseInt(txDetails.Result.BlockNumber, 0, 64)
-	
+
 	// Method 1: Check internal transactions (native HYPE fees)
 	internalTxs, err := s.etherscanAPI.GetInternalTransactions(constants.FEE_RECIPIENT, blockNumber, blockNumber)
 	if err == nil {
 		for _, internalTx := range internalTxs.Result {
 			if strings.EqualFold(internalTx.Hash, txHash) &&
-			   strings.EqualFold(internalTx.From, constants.AGGREGATOR_ADDRESS) &&
-			   strings.EqualFold(internalTx.To, constants.FEE_RECIPIENT) &&
-			   internalTx.IsError == "0" {
-				fmt.Printf("✅ Transaction %s has valid internal fee payment: %s → %s\n", 
+				strings.EqualFold(internalTx.From, constants.AGGREGATOR_ADDRESS) &&
+				strings.EqualFold(internalTx.To, constants.FEE_RECIPIENT) &&
+				internalTx.IsError == "0" {
+				fmt.Printf("✅ Transaction %s has valid internal fee payment: %s → %s\n",
 					txHash, constants.AGGREGATOR_ADDRESS, constants.FEE_RECIPIENT)
 				return true
 			}
 		}
 	}
-	
+
 	// Method 2: Check token transfers (token fees) - NEW LOGIC
 	fmt.Printf("🔍 Checking token transfers for fee payment in %s...\n", txHash)
 	tokenTransfers, err := s.etherscanAPI.GetTokenTransferEvents(constants.AGGREGATOR_ADDRESS, blockNumber, blockNumber)
@@ -1428,19 +1438,19 @@ func (s *NewAggregatorSyncService) validateFeePaymentForTransaction(txHash strin
 		fmt.Printf("⚠️ Failed to get token transfers for validation: %v\n", err)
 		return false
 	}
-	
+
 	// Check if any token transfer in this transaction is from aggregator to fee recipient
 	for _, transfer := range tokenTransfers.Result {
 		if strings.EqualFold(transfer.Hash, txHash) &&
-		   strings.EqualFold(transfer.From, constants.AGGREGATOR_ADDRESS) &&
-		   strings.EqualFold(transfer.To, constants.FEE_RECIPIENT) {
-			fmt.Printf("✅ Transaction %s has valid TOKEN fee payment: %s → %s (Token: %s, Amount: %s)\n", 
-				txHash, constants.AGGREGATOR_ADDRESS, constants.FEE_RECIPIENT, 
+			strings.EqualFold(transfer.From, constants.AGGREGATOR_ADDRESS) &&
+			strings.EqualFold(transfer.To, constants.FEE_RECIPIENT) {
+			fmt.Printf("✅ Transaction %s has valid TOKEN fee payment: %s → %s (Token: %s, Amount: %s)\n",
+				txHash, constants.AGGREGATOR_ADDRESS, constants.FEE_RECIPIENT,
 				transfer.TokenSymbol, transfer.Value)
 			return true
 		}
 	}
-	
+
 	fmt.Printf("⚠️ Transaction %s has NO fee payment (neither internal nor token) to %s\n", txHash, constants.FEE_RECIPIENT)
 	return false
 }
@@ -1449,17 +1459,17 @@ func (s *NewAggregatorSyncService) validateFeePaymentForTransaction(txHash strin
 // This is much more efficient than validating each transaction individually
 func (s *NewAggregatorSyncService) batchValidateFeesInRange(fromBlock, toBlock int64, txHashes []string) map[string]bool {
 	results := make(map[string]bool)
-	
+
 	// Initialize all transactions as invalid
 	for _, txHash := range txHashes {
 		results[txHash] = false
 	}
-	
+
 	fmt.Printf("🔍 Batch validating %d transactions for fee payments in blocks %d-%d...\n", len(txHashes), fromBlock, toBlock)
-	
+
 	// Build lookup sets for faster validation
 	validTxHashes := make(map[string]bool)
-	
+
 	// Method 1: Check internal transactions (native HYPE fees) - Single API call
 	fmt.Printf("📊 Checking internal transactions...\n")
 	internalTxs, err := s.etherscanAPI.GetInternalTransactions(constants.FEE_RECIPIENT, fromBlock, toBlock)
@@ -1467,8 +1477,8 @@ func (s *NewAggregatorSyncService) batchValidateFeesInRange(fromBlock, toBlock i
 		for _, internalTx := range internalTxs.Result {
 			// Check if this internal tx is a valid fee payment
 			if strings.EqualFold(internalTx.From, constants.AGGREGATOR_ADDRESS) &&
-			   strings.EqualFold(internalTx.To, constants.FEE_RECIPIENT) &&
-			   internalTx.IsError == "0" {
+				strings.EqualFold(internalTx.To, constants.FEE_RECIPIENT) &&
+				internalTx.IsError == "0" {
 				validTxHashes[strings.ToLower(internalTx.Hash)] = true
 			}
 		}
@@ -1476,8 +1486,8 @@ func (s *NewAggregatorSyncService) batchValidateFeesInRange(fromBlock, toBlock i
 	} else {
 		fmt.Printf("⚠️ Failed to get internal transactions: %v\n", err)
 	}
-	
-	// Method 2: Check token transfers (token fees) - Single API call  
+
+	// Method 2: Check token transfers (token fees) - Single API call
 	fmt.Printf("📊 Checking token transfers...\n")
 	tokenTransfers, err := s.etherscanAPI.GetTokenTransferEvents(constants.AGGREGATOR_ADDRESS, fromBlock, toBlock)
 	if err == nil {
@@ -1485,7 +1495,7 @@ func (s *NewAggregatorSyncService) batchValidateFeesInRange(fromBlock, toBlock i
 		for _, transfer := range tokenTransfers.Result {
 			// Check if this token transfer is a fee payment to fee recipient
 			if strings.EqualFold(transfer.From, constants.AGGREGATOR_ADDRESS) &&
-			   strings.EqualFold(transfer.To, constants.FEE_RECIPIENT) {
+				strings.EqualFold(transfer.To, constants.FEE_RECIPIENT) {
 				validTxHashes[strings.ToLower(transfer.Hash)] = true
 				tokenFeeCount++
 			}
@@ -1494,10 +1504,10 @@ func (s *NewAggregatorSyncService) batchValidateFeesInRange(fromBlock, toBlock i
 	} else {
 		fmt.Printf("⚠️ Failed to get token transfers: %v\n", err)
 	}
-	
+
 	// Method 3: Check direct transactions to fee recipient
 	// Note: This still requires individual API calls, but is much less frequent
-	// Most fee payments are internal transactions or token transfers  
+	// Most fee payments are internal transactions or token transfers
 	fmt.Printf("📊 Checking for remaining direct fee transactions...\n")
 	directTxCount := 0
 	for _, txHash := range txHashes {
@@ -1505,7 +1515,7 @@ func (s *NewAggregatorSyncService) batchValidateFeesInRange(fromBlock, toBlock i
 		if validTxHashes[strings.ToLower(txHash)] {
 			continue
 		}
-		
+
 		// Get transaction details to check if it's direct to fee recipient
 		txDetails, err := s.etherscanAPI.GetTransactionDetails(txHash)
 		if err == nil && strings.EqualFold(txDetails.Result.To, constants.FEE_RECIPIENT) {
@@ -1514,7 +1524,7 @@ func (s *NewAggregatorSyncService) batchValidateFeesInRange(fromBlock, toBlock i
 		}
 	}
 	fmt.Printf("📊 Found %d direct fee transactions\n", directTxCount)
-	
+
 	// Update results based on validation
 	validCount := 0
 	for _, txHash := range txHashes {
@@ -1523,11 +1533,10 @@ func (s *NewAggregatorSyncService) batchValidateFeesInRange(fromBlock, toBlock i
 			validCount++
 		}
 	}
-	
+
 	fmt.Printf("✅ Batch validation complete: %d/%d transactions have valid fee payments\n", validCount, len(txHashes))
 	return results
 }
-
 
 // GetSyncStatus returns current sync status
 func (s *NewAggregatorSyncService) GetSyncStatus(ctx context.Context) (*models.SyncStatus, error) {

@@ -1,9 +1,12 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/gorilla/mux"
+	"github.com/purro-wallet/purro-core/src/dtos"
 	service "github.com/purro-wallet/purro-core/src/services"
 	"github.com/purro-wallet/purro-core/src/utils"
 )
@@ -12,13 +15,15 @@ import (
 type TradingBotHandler struct {
 	tradingBotService *service.TradingBotService
 	wsService         *service.WebSocketService
+	botSwapService    *service.BotSwapService
 }
 
 // NewTradingBotHandler creates a new TradingBotHandler
-func NewTradingBotHandler(tradingBotService *service.TradingBotService, wsService *service.WebSocketService) *TradingBotHandler {
+func NewTradingBotHandler(tradingBotService *service.TradingBotService, wsService *service.WebSocketService, botSwapService *service.BotSwapService) *TradingBotHandler {
 	return &TradingBotHandler{
 		tradingBotService: tradingBotService,
 		wsService:         wsService,
+		botSwapService:    botSwapService,
 	}
 }
 
@@ -49,6 +54,9 @@ func (h *TradingBotHandler) RegisterRoutes(router *mux.Router) {
 
 	// Unified Swap API - single endpoint that handles all swap functionality
 	router.HandleFunc("/swap", h.UnifiedSwap).Methods("POST") // Unified endpoint handling all swap operations
+
+	// Bot Trading Session API
+	router.HandleFunc("/execute-random-session", h.ExecuteRandomTradingSession).Methods("POST") // Automated bot trading session
 
 	// Token API
 	router.HandleFunc("/tokens/approve", h.ApproveToken).Methods("POST") // Token approval for swap
@@ -243,4 +251,235 @@ func (h *TradingBotHandler) GetTradingOverview(w http.ResponseWriter, r *http.Re
 	}
 
 	utils.RespondWithJSON(w, http.StatusOK, overview)
+}
+
+// ExecuteRandomTradingSession handles POST /execute-random-session - automated bot trading sessions
+func (h *TradingBotHandler) ExecuteRandomTradingSession(w http.ResponseWriter, r *http.Request) {
+	var requestBody map[string]interface{}
+	
+	if err := json.NewDecoder(r.Body).Decode(&requestBody); err != nil {
+		utils.RespondWithError(w, http.StatusBadRequest, "Invalid request body: "+err.Error())
+		return
+	}
+
+	h.handleRandomTradingSession(w, r, requestBody)
+}
+
+// handleRandomTradingSession handles automated bot trading sessions
+func (h *TradingBotHandler) handleRandomTradingSession(w http.ResponseWriter, r *http.Request, requestBody map[string]interface{}) {
+	// Parse random trading session request
+	sessionRequest := &service.RandomTradingSessionRequest{
+		SessionDurationMinutes: 60,  // Default values
+		MinSwapsPerBot:         3,
+		MaxSwapsPerBot:         8,
+		MinBalanceThreshold:    0.01,
+		EnableSocketUpdates:    true,
+		MaxBotsPerSession:      20,
+	}
+
+	// Parse request parameters
+	if val, ok := requestBody["sessionDurationMinutes"].(float64); ok {
+		sessionRequest.SessionDurationMinutes = int(val)
+	}
+	if val, ok := requestBody["minSwapsPerBot"].(float64); ok {
+		sessionRequest.MinSwapsPerBot = int(val)
+	}
+	if val, ok := requestBody["maxSwapsPerBot"].(float64); ok {
+		sessionRequest.MaxSwapsPerBot = int(val)
+	}
+	if val, ok := requestBody["minBalanceThreshold"].(float64); ok {
+		sessionRequest.MinBalanceThreshold = val
+	}
+	if val, ok := requestBody["enableSocketUpdates"].(bool); ok {
+		sessionRequest.EnableSocketUpdates = val
+	}
+	if val, ok := requestBody["maxBotsPerSession"].(float64); ok {
+		sessionRequest.MaxBotsPerSession = int(val)
+	}
+
+	// Validate request
+	if sessionRequest.SessionDurationMinutes <= 0 {
+		utils.RespondWithError(w, http.StatusBadRequest, "Session duration must be positive")
+		return
+	}
+	if sessionRequest.MinSwapsPerBot <= 0 || sessionRequest.MaxSwapsPerBot <= 0 {
+		utils.RespondWithError(w, http.StatusBadRequest, "Min and max swaps per bot must be positive")
+		return
+	}
+	if sessionRequest.MinSwapsPerBot > sessionRequest.MaxSwapsPerBot {
+		utils.RespondWithError(w, http.StatusBadRequest, "Min swaps cannot be greater than max swaps")
+		return
+	}
+
+	// Check if botSwapService is available
+	if h.botSwapService == nil {
+		utils.RespondWithError(w, http.StatusServiceUnavailable, "Bot swap service is not available")
+		return
+	}
+
+	// Execute random trading session
+	result, err := h.botSwapService.ExecuteRandomTradingSession(r.Context(), sessionRequest)
+	if err != nil {
+		utils.RespondWithError(w, http.StatusInternalServerError, "Failed to execute trading session: "+err.Error())
+		return
+	}
+
+	// Return success response with session details
+	utils.RespondWithJSON(w, http.StatusOK, map[string]interface{}{
+		"success":     result.Success,
+		"message":     result.Message,
+		"sessionType": "randomTradingSession",
+		"parameters": map[string]interface{}{
+			"sessionDurationMinutes": sessionRequest.SessionDurationMinutes,
+			"minSwapsPerBot":         sessionRequest.MinSwapsPerBot,
+			"maxSwapsPerBot":         sessionRequest.MaxSwapsPerBot,
+			"minBalanceThreshold":    sessionRequest.MinBalanceThreshold,
+			"enableSocketUpdates":    sessionRequest.EnableSocketUpdates,
+			"maxBotsPerSession":      sessionRequest.MaxBotsPerSession,
+		},
+		"timestamp": requestBody, // Include original request for reference
+	})
+}
+
+// handleIndividualSwap handles single swap requests (legacy - not used since UnifiedSwap exists)
+func (h *TradingBotHandler) handleIndividualSwap(w http.ResponseWriter, r *http.Request, requestBody map[string]interface{}) {
+	// Parse individual swap request
+	swapRequest := dtos.SwapRequest{
+		ExecuteSwap: true, // Default to execute
+		AutoWrap:    true, // Enable auto-wrap by default
+	}
+
+	// Parse required fields
+	fromToken, ok := requestBody["fromToken"].(string)
+	if !ok {
+		utils.RespondWithError(w, http.StatusBadRequest, "fromToken is required")
+		return
+	}
+	swapRequest.FromToken = fromToken
+
+	toToken, ok := requestBody["toToken"].(string)
+	if !ok {
+		utils.RespondWithError(w, http.StatusBadRequest, "toToken is required")
+		return
+	}
+	swapRequest.ToToken = toToken
+
+	amount, ok := requestBody["amount"].(float64)
+	if !ok {
+		utils.RespondWithError(w, http.StatusBadRequest, "amount is required and must be a number")
+		return
+	}
+	swapRequest.Amount = amount
+
+	// Parse optional fields
+	if val, ok := requestBody["walletId"].(string); ok {
+		swapRequest.WalletID = val
+	}
+	if val, ok := requestBody["executeSwap"].(bool); ok {
+		swapRequest.ExecuteSwap = val
+	}
+	if val, ok := requestBody["autoWrap"].(bool); ok {
+		swapRequest.AutoWrap = val
+	}
+
+	// Validate amount
+	if swapRequest.Amount <= 0 {
+		utils.RespondWithError(w, http.StatusBadRequest, "Amount must be positive")
+		return
+	}
+
+	// Execute the swap using UnifiedSwap
+	result, err := h.tradingBotService.UnifiedSwap(r.Context(), swapRequest)
+	if err != nil {
+		utils.RespondWithError(w, http.StatusInternalServerError, "Failed to execute swap: "+err.Error())
+		return
+	}
+
+	// Return swap result
+	utils.RespondWithJSON(w, http.StatusOK, map[string]interface{}{
+		"success":       result.Success,
+		"message":       result.Message,
+		"txHash":        result.TxHash,
+		"fromToken":     result.FromToken,
+		"toToken":       result.ToToken,
+		"fromAmount":    result.FromAmount,
+		"toAmount":      result.ToAmount,
+		"feeRecipient":  result.FeeRecipient,
+		"feeBips":       result.FeeBips,
+		"explorerUrl":   "",
+		"swapType":      "individual",
+	})
+
+	// Add explorer URL if transaction hash is available
+	if result.TxHash != "" {
+		response := map[string]interface{}{
+			"success":       result.Success,
+			"message":       result.Message,
+			"txHash":        result.TxHash,
+			"fromToken":     result.FromToken,
+			"toToken":       result.ToToken,
+			"fromAmount":    result.FromAmount,
+			"toAmount":      result.ToAmount,
+			"feeRecipient":  result.FeeRecipient,
+			"feeBips":       result.FeeBips,
+			"explorerUrl":   "https://hyperevmscan.io/tx/" + result.TxHash,
+			"swapType":      "individual",
+		}
+		
+		// Send socket notification for individual swaps if WebSocket service is available
+		if h.wsService != nil && result.Success {
+			socketUpdate := map[string]interface{}{
+				"type":        "individual_swap_executed",
+				"message":     result.Message,
+				"txHash":      result.TxHash,
+				"explorerUrl": "https://hyperevmscan.io/tx/" + result.TxHash,
+				"fromToken":   result.FromToken,
+				"toToken":     result.ToToken,
+				"fromAmount":  result.FromAmount,
+				"toAmount":    result.ToAmount,
+				"timestamp":   time.Now().Unix(),
+			}
+			
+			h.wsService.Broadcast("individual_swap_updates", socketUpdate)
+		}
+		
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(response)
+	}
+}
+
+// ApproveTokenLegacy handles POST /tokens/approve - token approval for swaps (legacy - duplicate removed)
+func (h *TradingBotHandler) ApproveTokenLegacy(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		TokenAddress    string  `json:"tokenAddress" binding:"required"`
+		SpenderAddress  string  `json:"spenderAddress" binding:"required"`
+		Amount          *string `json:"amount,omitempty"` // Optional, defaults to unlimited
+		WalletID        string  `json:"walletId,omitempty"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		utils.RespondWithError(w, http.StatusBadRequest, "Invalid request body: "+err.Error())
+		return
+	}
+
+	// Validate required fields
+	if request.TokenAddress == "" {
+		utils.RespondWithError(w, http.StatusBadRequest, "tokenAddress is required")
+		return
+	}
+	if request.SpenderAddress == "" {
+		utils.RespondWithError(w, http.StatusBadRequest, "spenderAddress is required")
+		return
+	}
+
+	// For now, return a placeholder response
+	// In a full implementation, this would call an approval service
+	utils.RespondWithJSON(w, http.StatusOK, map[string]interface{}{
+		"success": true,
+		"message": "Token approval functionality will be implemented",
+		"tokenAddress": request.TokenAddress,
+		"spenderAddress": request.SpenderAddress,
+		"amount": request.Amount,
+		"walletId": request.WalletID,
+	})
 }

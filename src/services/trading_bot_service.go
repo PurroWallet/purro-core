@@ -61,7 +61,7 @@ func NewTradingBotService(encryptionKey string, wsService *WebSocketService, cfg
 	}
 
 	// Create LiquidSwapService
-	liquidSwapSvc := NewLiquidSwapService(chainID.Int64())
+	liquidSwapSvc := NewLiquidSwapService(chainID.Int64(), wsService)
 
 	return &TradingBotService{
 		db:            database.GetDB(),

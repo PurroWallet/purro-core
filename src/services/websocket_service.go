@@ -306,6 +306,22 @@ func (s *WebSocketService) BroadcastSystemStatus(status map[string]interface{}) 
 	}
 }
 
+// Broadcast sends a message to all connected clients with a specific channel/type
+func (s *WebSocketService) Broadcast(channel string, data interface{}) {
+	message := WebSocketMessage{
+		Type:      channel,
+		Data:      data,
+		Timestamp: time.Now().Unix(),
+	}
+
+	if messageData, err := json.Marshal(message); err == nil {
+		s.hub.broadcast <- messageData
+		log.Printf("📡 WebSocket broadcast [%s]: Message sent to %d clients", channel, len(s.hub.clients))
+	} else {
+		log.Printf("❌ Failed to marshal broadcast message for channel %s: %v", channel, err)
+	}
+}
+
 // GetConnectedClients returns the number of connected clients
 func (s *WebSocketService) GetConnectedClientCount() int {
 	return len(s.hub.clients)

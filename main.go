@@ -67,11 +67,14 @@ func main() {
 	}
 	tradingBotService := service.NewTradingBotService(encryptionKey, wsService, cfg)
 
+	// Create bot swap service
+	botSwapService := service.NewBotSwapService(tradingBotService, wsService, cfg, database.DB)
+
 	// Create handlers
 	syncHandler := handler.NewSyncHandler(newAggregatorSyncService)
 	leaderboardHandler := handler.NewLeaderboardHandler(databaseLeaderboardService)
 	statsHandler := handler.NewStatsHandler(statsService)
-	tradingBotHandler := handler.NewTradingBotHandler(tradingBotService, wsService)
+	tradingBotHandler := handler.NewTradingBotHandler(tradingBotService, wsService, botSwapService)
 
 	// Create router
 	r := mux.NewRouter()
@@ -147,6 +150,9 @@ func main() {
 		log.Printf("   GET  /trading/status - Trading bot status")
 		log.Printf("   GET  /wallets - Get trading wallets")
 		log.Printf("   GET  /trading/overview - Trading overview")
+		log.Printf("   POST /swap - Individual token swap")
+		log.Printf("   POST /execute-random-session - Automated bot trading session")
+		log.Printf("   POST /tokens/approve - Token approval for swaps")
 
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Failed to start server: %v", err)
