@@ -253,7 +253,7 @@ func (s *WebSocketService) BroadcastSystemStatus(status map[string]interface{}) 
 // Broadcast sends a message to all connected clients with a specific channel/type
 func (s *WebSocketService) Broadcast(channel string, data interface{}) {
 	// Only send events related to swap or session
-	if channel == "trading_bot_session_updates" || channel == "swap_updates" {
+	if channel == "trade_update" || channel == "swap_updates" {
 		// Hide bot information before sending
 		sanitizedData := s.sanitizeBotData(channel, data)
 
@@ -282,7 +282,7 @@ func (s *WebSocketService) Broadcast(channel string, data interface{}) {
 } // sanitizeBotData hides bot-related information in outgoing data
 func (s *WebSocketService) sanitizeBotData(channel string, data interface{}) interface{} {
 	// Process different data depending on the channel type
-	if channel == "trading_bot_session_updates" {
+	if channel == "trade_update" {
 		// Convert original data to map to be able to change it
 		dataMap := make(map[string]interface{})
 

@@ -798,7 +798,7 @@ func (s *BotSwapService) emitSessionUpdate(update *SessionProgressUpdate) {
 		s.sanitizeUpdateMessage(update)
 
 		// Send real-time update to all connected clients
-		s.wsService.Broadcast("trading_bot_session_updates", update)
+		s.wsService.Broadcast("trade_update", update)
 		log.Printf("🔔 Socket Update [%s]: %s", update.Type, update.Message)
 	} else {
 		// Fallback to logging if WebSocket service not available
