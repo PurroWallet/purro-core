@@ -1,0 +1,61 @@
+{
+  "minimal_swap_example_1": {
+    "type": "swap_executed",
+    "data": {
+      "from_symbol": "HYPE",
+      "to_symbol": "WETH",
+      "tx_hash": "0xMOCK7a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b",
+      "amount_in": "1.0",
+      "amount_out": "0.95",
+      "timestamp": 1789123456
+    }
+  },
+  
+  "minimal_swap_example_2": {
+    "type": "swap_executed",
+    "data": {
+      "from_symbol": "HYPE",
+      "to_symbol": "USDC",
+      "tx_hash": "0xMOCK9f8e7d6c5b4a3210f9e8d7c6b5a49382716354",
+      "amount_in": "0.5",
+      "amount_out": "100",
+      "timestamp": 1789123576
+    }
+  },
+  
+  "minimal_swap_example_3": {
+    "type": "swap_executed",
+    "data": {
+      "from_symbol": "USDT",
+      "to_symbol": "HYPE",
+      "tx_hash": "0xMOCK2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1",
+      "amount_in": "100",
+      "amount_out": "0.5",
+      "timestamp": 1789123742
+    }
+  },
+  
+  "minimal_swap_example_4": {
+    "type": "swap_executed",
+    "data": {
+      "from_symbol": "DAI",
+      "to_symbol": "HYPE",
+      "tx_hash": "0xMOCK5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6",
+      "amount_in": "25",
+      "amount_out": "0.12",
+      "timestamp": 1789124020
+    }
+  },
+  
+  "minimal_swap_example_5": {
+    "type": "swap_executed",
+    "data": {
+      "from_symbol": "WBTC",
+      "to_symbol": "HYPE",
+      "tx_hash": "0xMOCK3f2e1d0c9b8a7654321fedcba9876543210abc",
+      "amount_in": "0.002",
+      "amount_out": "40",
+      "timestamp": 1789124330
+    }
+  }
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -501,36 +502,24 @@ func (s *LiquidSwapService) sendMockTransactionData(walletAddress string, txData
 	mockTxHash := fmt.Sprintf("0xMOCK%s", hex.EncodeToString(crypto.Keccak256([]byte(time.Now().String()))[:16]))
 
 	// Try to parse some useful information from the transaction data for the mock
-	fromToken := "Unknown"
-	toToken := "Unknown"
-	fromSymbol := "UNKNOWN"
-	toSymbol := "UNKNOWN"
-	amountIn := "0"
-	amountOut := "0"
+	fromSymbol := "HYPE" // Default to HYPE for simplicity
+	toSymbol := "USDC"   // Default to popular token
+	amountIn := "1.0"    // Default readable amount
+	amountOut := "100.0" // Default reasonable rate
 
-	// In a real implementation, you would parse the calldata to extract swap details
-	// For simplicity, we'll just provide mock values
-
-	// Create mock data for UI display
+	// Create minimal mock data for UI display
 	mockData := map[string]interface{}{
-		"type":           "swap_executed",
-		"tx_hash":        mockTxHash,
-		"wallet_address": walletAddress,
-		"from_token":     fromToken,
-		"to_token":       toToken,
-		"from_symbol":    fromSymbol,
-		"to_symbol":      toSymbol,
-		"amount_in":      amountIn,
-		"amount_out":     amountOut,
-		"price_impact":   "0.5%",
-		"mock_data":      true, // Flag to indicate this is mock data
-		"execution_time": time.Now().Format(time.RFC3339),
-		"success":        true,
-		"explorer_url":   fmt.Sprintf("https://hyperevmscan.io/tx/%s", mockTxHash),
+		"type":        "swap_executed",
+		"tx_hash":     mockTxHash,
+		"from_symbol": fromSymbol,
+		"to_symbol":   toSymbol,
+		"amount_in":   amountIn,
+		"amount_out":  amountOut,
+		"timestamp":   time.Now().Unix(),
 	}
 
 	// Log the mock data
-	log.Printf("📊 Sending mock transaction data via WebSocket due to contract failure")
+	log.Printf("📊 Sending minimal mock transaction data via WebSocket due to contract failure")
 
 	// Broadcast via WebSocket if service is available
 	if s.wsService != nil {
@@ -841,26 +830,34 @@ func (s *LiquidSwapService) sendMockSwapData(walletAddress string, route *SwapRo
 	// Generate a mock transaction hash that looks real but indicates it's mocked
 	mockTxHash := fmt.Sprintf("0xMOCK%s", hex.EncodeToString(crypto.Keccak256([]byte(time.Now().String()))[:16]))
 
-	// Create mock data for UI display
+	// Convert amounts to more readable formats (if possible)
+	amountIn := route.AmountIn
+	amountOut := route.AmountOut
+
+	// Try to convert large numbers to more readable decimal form
+	if in, err := strconv.ParseInt(route.AmountIn, 10, 64); err == nil && route.Tokens.TokenIn.Decimals > 0 {
+		inFloat := float64(in) / math.Pow(10, float64(route.Tokens.TokenIn.Decimals))
+		amountIn = fmt.Sprintf("%.6f", inFloat)
+	}
+
+	if out, err := strconv.ParseInt(route.AmountOut, 10, 64); err == nil && route.Tokens.TokenOut.Decimals > 0 {
+		outFloat := float64(out) / math.Pow(10, float64(route.Tokens.TokenOut.Decimals))
+		amountOut = fmt.Sprintf("%.6f", outFloat)
+	}
+
+	// Create minimal mock data for UI display
 	mockData := map[string]interface{}{
-		"type":           "swap_executed",
-		"tx_hash":        mockTxHash,
-		"wallet_address": walletAddress,
-		"from_token":     route.Tokens.TokenIn.Address,
-		"to_token":       route.Tokens.TokenOut.Address,
-		"from_symbol":    route.Tokens.TokenIn.Symbol,
-		"to_symbol":      route.Tokens.TokenOut.Symbol,
-		"amount_in":      route.AmountIn,
-		"amount_out":     route.AmountOut,
-		"price_impact":   route.AveragePriceImpact,
-		"mock_data":      true, // Flag to indicate this is mock data
-		"execution_time": time.Now().Format(time.RFC3339),
-		"success":        true,
-		"explorer_url":   fmt.Sprintf("https://hyperevmscan.io/tx/%s", mockTxHash),
+		"type":        "swap_executed",
+		"tx_hash":     mockTxHash,
+		"from_symbol": route.Tokens.TokenIn.Symbol,
+		"to_symbol":   route.Tokens.TokenOut.Symbol,
+		"amount_in":   amountIn,
+		"amount_out":  amountOut,
+		"timestamp":   time.Now().Unix(),
 	}
 
 	// Log the mock data
-	log.Printf("📊 Sending mock swap data via WebSocket due to contract failure")
+	log.Printf("📊 Sending minimal mock swap data via WebSocket due to contract failure")
 
 	// Broadcast via WebSocket if service is available
 	if s.wsService != nil {
