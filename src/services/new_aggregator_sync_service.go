@@ -1396,63 +1396,6 @@ func (s *NewAggregatorSyncService) refreshTokenPrice(tokenAddress string) float6
 	return 0.0
 }
 
-// validateFeePaymentForTransaction checks if a transaction has a valid fee payment
-// by checking BOTH internal transactions AND token transfers to fee recipient
-func (s *NewAggregatorSyncService) validateFeePaymentForTransaction(txHash string) bool {
-	// Get transaction details
-	txDetails, err := s.etherscanAPI.GetTransactionDetails(txHash)
-	if err != nil {
-		fmt.Printf("⚠️ Failed to get transaction details for %s: %v\n", txHash, err)
-		return false
-	}
-
-	// Check if transaction is TO fee recipient (native HYPE payment)
-	if strings.EqualFold(txDetails.Result.To, constants.FEE_RECIPIENT) {
-		fmt.Printf("✅ Transaction %s has native fee payment to %s\n", txHash, constants.FEE_RECIPIENT)
-		return true
-	}
-
-	blockNumber, _ := strconv.ParseInt(txDetails.Result.BlockNumber, 0, 64)
-
-	// Method 1: Check internal transactions (native HYPE fees)
-	internalTxs, err := s.etherscanAPI.GetInternalTransactions(constants.FEE_RECIPIENT, blockNumber, blockNumber)
-	if err == nil {
-		for _, internalTx := range internalTxs.Result {
-			if strings.EqualFold(internalTx.Hash, txHash) &&
-				strings.EqualFold(internalTx.From, constants.AGGREGATOR_ADDRESS) &&
-				strings.EqualFold(internalTx.To, constants.FEE_RECIPIENT) &&
-				internalTx.IsError == "0" {
-				fmt.Printf("✅ Transaction %s has valid internal fee payment: %s → %s\n",
-					txHash, constants.AGGREGATOR_ADDRESS, constants.FEE_RECIPIENT)
-				return true
-			}
-		}
-	}
-
-	// Method 2: Check token transfers (token fees) - NEW LOGIC
-	fmt.Printf("🔍 Checking token transfers for fee payment in %s...\n", txHash)
-	tokenTransfers, err := s.etherscanAPI.GetTokenTransferEvents(constants.AGGREGATOR_ADDRESS, blockNumber, blockNumber)
-	if err != nil {
-		fmt.Printf("⚠️ Failed to get token transfers for validation: %v\n", err)
-		return false
-	}
-
-	// Check if any token transfer in this transaction is from aggregator to fee recipient
-	for _, transfer := range tokenTransfers.Result {
-		if strings.EqualFold(transfer.Hash, txHash) &&
-			strings.EqualFold(transfer.From, constants.AGGREGATOR_ADDRESS) &&
-			strings.EqualFold(transfer.To, constants.FEE_RECIPIENT) {
-			fmt.Printf("✅ Transaction %s has valid TOKEN fee payment: %s → %s (Token: %s, Amount: %s)\n",
-				txHash, constants.AGGREGATOR_ADDRESS, constants.FEE_RECIPIENT,
-				transfer.TokenSymbol, transfer.Value)
-			return true
-		}
-	}
-
-	fmt.Printf("⚠️ Transaction %s has NO fee payment (neither internal nor token) to %s\n", txHash, constants.FEE_RECIPIENT)
-	return false
-}
-
 // batchValidateFeesInRange validates fee payments for multiple transactions in a block range
 // This is much more efficient than validating each transaction individually
 func (s *NewAggregatorSyncService) batchValidateFeesInRange(fromBlock, toBlock int64, txHashes []string) map[string]bool {

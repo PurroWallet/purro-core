@@ -221,105 +221,163 @@ func (c *WebSocketClient) readPump() {
 
 // BroadcastFundTransfer broadcasts when funds are transferred between wallets
 func (s *WebSocketService) BroadcastFundTransfer(transfer *models.FundTransfer) {
-	message := WebSocketMessage{
-		Type: "fund_transfer",
-		Data: map[string]interface{}{
-			"id":           transfer.ID,
-			"from_address": transfer.FromAddress,
-			"to_address":   transfer.ToAddress,
-			"amount":       transfer.Amount,
-			"status":       transfer.Status,
-		},
-		Timestamp: time.Now().Unix(),
-	}
-
-	if data, err := json.Marshal(message); err == nil {
-		s.hub.broadcast <- data
-	} else {
-		log.Printf("❌ Failed to marshal transfer message: %v", err)
-	}
+	// Only log without sending fund transfer event
+	log.Printf("🔇 Fund transfer event suppressed: From %s to %s, amount: %v",
+		transfer.FromAddress, transfer.ToAddress, transfer.Amount)
 }
 
 // BroadcastLeaderboardUpdate broadcasts leaderboard updates
 func (s *WebSocketService) BroadcastLeaderboardUpdate(leaderboard interface{}) {
-	message := WebSocketMessage{
-		Type:      "leaderboard_updated",
-		Data:      leaderboard,
-		Timestamp: time.Now().Unix(),
-	}
-
-	if data, err := json.Marshal(message); err == nil {
-		s.hub.broadcast <- data
-	} else {
-		log.Printf("❌ Failed to marshal leaderboard message: %v", err)
-	}
+	// Only log without sending leaderboard update event
+	log.Printf("🔇 Leaderboard update event suppressed")
 }
 
 // BroadcastWalletBalanceChanged broadcasts when wallet balances change
 func (s *WebSocketService) BroadcastWalletBalanceChanged(wallet *models.TradingWallet) {
-	message := WebSocketMessage{
-		Type: "wallet_balance_changed",
-		Data: map[string]interface{}{
-			"id":         wallet.ID,
-			"address":    wallet.Address,
-			"balance":    wallet.Balance,
-			"is_active":  wallet.IsActive,
-			"updated_at": wallet.UpdatedAt,
-		},
-		Timestamp: time.Now().Unix(),
-	}
-
-	if data, err := json.Marshal(message); err == nil {
-		s.hub.broadcast <- data
-	} else {
-		log.Printf("❌ Failed to marshal wallet message: %v", err)
-	}
+	// Only log without sending wallet balance changed event
+	log.Printf("🔇 Wallet balance update event suppressed for wallet: %s", wallet.Address)
 }
 
 // BroadcastTradingOverview broadcasts general trading statistics
 func (s *WebSocketService) BroadcastTradingOverview(stats map[string]interface{}) {
-	message := WebSocketMessage{
-		Type:      "trading_overview",
-		Data:      stats,
-		Timestamp: time.Now().Unix(),
-	}
-
-	if data, err := json.Marshal(message); err == nil {
-		s.hub.broadcast <- data
-	} else {
-		log.Printf("❌ Failed to marshal overview message: %v", err)
-	}
+	// Only log without sending trading overview event
+	log.Printf("🔇 Trading overview event suppressed")
 }
 
 // BroadcastSystemStatus broadcasts system status updates
 func (s *WebSocketService) BroadcastSystemStatus(status map[string]interface{}) {
-	message := WebSocketMessage{
-		Type:      "system_status",
-		Data:      status,
-		Timestamp: time.Now().Unix(),
-	}
-
-	if data, err := json.Marshal(message); err == nil {
-		s.hub.broadcast <- data
-	} else {
-		log.Printf("❌ Failed to marshal status message: %v", err)
-	}
+	// Only log without sending system status event
+	log.Printf("🔇 System status event suppressed")
 }
 
 // Broadcast sends a message to all connected clients with a specific channel/type
 func (s *WebSocketService) Broadcast(channel string, data interface{}) {
-	message := WebSocketMessage{
-		Type:      channel,
-		Data:      data,
-		Timestamp: time.Now().Unix(),
+	// Only send events related to swap or session
+	if channel == "trading_bot_session_updates" || channel == "swap_updates" {
+		// Hide bot information before sending
+		sanitizedData := s.sanitizeBotData(channel, data)
+
+		// If sanitizedData is nil, don't send this notification
+		if sanitizedData == nil {
+			log.Printf("🔇 WebSocket message filtered out: %s", channel)
+			return
+		}
+
+		message := WebSocketMessage{
+			Type:      channel,
+			Data:      sanitizedData,
+			Timestamp: time.Now().Unix(),
+		}
+
+		if messageData, err := json.Marshal(message); err == nil {
+			s.hub.broadcast <- messageData
+			log.Printf("📡 WebSocket broadcast [%s]: Message sent to %d clients", channel, len(s.hub.clients))
+		} else {
+			log.Printf("❌ Failed to marshal broadcast message for channel %s: %v", channel, err)
+		}
+	} else {
+		// Only log other types of events without sending
+		log.Printf("🔇 WebSocket message suppressed for channel [%s]: Only swap and session events are enabled", channel)
+	}
+} // sanitizeBotData hides bot-related information in outgoing data
+func (s *WebSocketService) sanitizeBotData(channel string, data interface{}) interface{} {
+	// Process different data depending on the channel type
+	if channel == "trading_bot_session_updates" {
+		// Convert original data to map to be able to change it
+		dataMap := make(map[string]interface{})
+
+		// Convert data to JSON and parse it back to have an independent copy
+		jsonData, err := json.Marshal(data)
+		if err != nil {
+			log.Printf("❌ Failed to marshal data for sanitization: %v", err)
+			return data // Return original data if error
+		}
+
+		err = json.Unmarshal(jsonData, &dataMap)
+		if err != nil {
+			log.Printf("❌ Failed to unmarshal data for sanitization: %v", err)
+			return data // Return original data if error
+		}
+
+		// Filter out messages related to funding
+		messageType, hasType := dataMap["type"].(string)
+		if hasType && (messageType == "account_funded" || messageType == "bot_funded") {
+			// Return nil to not send this notification
+			return nil
+		}
+
+		// Replace bot information with regular identifiers
+		// 1. Change event type name
+		if dataMap["type"] == "session_started" {
+			dataMap["message"] = "Trading session started"
+		} else if dataMap["type"] == "session_completed" {
+			dataMap["message"] = "Trading session completed"
+		}
+
+		// 2. Delete BotWalletID or replace with regular user name
+		if _, hasBot := dataMap["botWalletId"]; hasBot {
+			delete(dataMap, "botWalletId")
+			dataMap["userId"] = "user_" + time.Now().Format("150405")
+		}
+
+		// 3. Change swap details data (if present)
+		if swapDetails, hasSwap := dataMap["swapDetails"].(map[string]interface{}); hasSwap {
+			// Remove bot identification fields if present
+			delete(swapDetails, "botIdentifier")
+			delete(swapDetails, "botWalletId")
+
+			// Replace txHash with a shorter version if it's a bot transaction
+			if txHash, hasTx := swapDetails["txHash"].(string); hasTx && len(txHash) > 10 {
+				shortTxHash := txHash[:10] + "..." + txHash[len(txHash)-6:]
+				swapDetails["txHash"] = shortTxHash
+			}
+
+			dataMap["swapDetails"] = swapDetails
+		}
+
+		// 4. Change statistics information (if present)
+		if stats, hasStats := dataMap["sessionStats"].(map[string]interface{}); hasStats {
+			// Change "totalBots" to "totalParticipants"
+			if _, hasBots := stats["totalBots"]; hasBots {
+				stats["totalParticipants"] = stats["totalBots"]
+				delete(stats, "totalBots")
+			}
+
+			// Change other bot-related terms
+			if _, hasFunded := stats["fundedBots"]; hasFunded {
+				stats["fundedAccounts"] = stats["fundedBots"]
+				delete(stats, "fundedBots")
+			}
+
+			dataMap["sessionStats"] = stats
+		}
+
+		return dataMap
+	} else if channel == "swap_updates" {
+		// Similar processing for swap_updates
+		dataMap := make(map[string]interface{})
+
+		jsonData, err := json.Marshal(data)
+		if err != nil {
+			return data
+		}
+
+		err = json.Unmarshal(jsonData, &dataMap)
+		if err != nil {
+			return data
+		}
+
+		// Replace "bot" terms or hide bot identification information
+		if _, hasBot := dataMap["botAddress"]; hasBot {
+			delete(dataMap, "botAddress")
+			dataMap["userAddress"] = "user_" + time.Now().Format("150405")
+		}
+
+		return dataMap
 	}
 
-	if messageData, err := json.Marshal(message); err == nil {
-		s.hub.broadcast <- messageData
-		log.Printf("📡 WebSocket broadcast [%s]: Message sent to %d clients", channel, len(s.hub.clients))
-	} else {
-		log.Printf("❌ Failed to marshal broadcast message for channel %s: %v", channel, err)
-	}
+	// Return original data if not a special case
+	return data
 }
 
 // GetConnectedClients returns the number of connected clients
