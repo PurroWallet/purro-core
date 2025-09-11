@@ -1125,8 +1125,7 @@ func (s *NewAggregatorSyncService) getTokenDecimalsWithFallback(tokenAddress, sy
 	if result.Error == nil && tokenInfo.Decimals > 0 {
 		// Check if cache is fresh (within 1 minute)
 		now := time.Now().UnixMilli()
-		lastUpdatedMilli := tokenInfo.LastUpdated.UnixMilli()
-		timeSinceUpdate := time.Duration(now-lastUpdatedMilli) * time.Millisecond
+		timeSinceUpdate := time.Duration(now-tokenInfo.LastUpdated) * time.Millisecond
 
 		if timeSinceUpdate <= 1*time.Minute {
 			return tokenInfo.Decimals
@@ -1351,8 +1350,7 @@ func (s *NewAggregatorSyncService) getTokenPrice(tokenAddress string) float64 {
 
 		// Convert Unix timestamp (milliseconds) to time.Duration for freshness check
 		now := time.Now().UnixMilli()
-		lastUpdatedMilli := tokenInfo.LastUpdated.UnixMilli()
-		timeSinceUpdate := time.Duration(now-lastUpdatedMilli) * time.Millisecond
+		timeSinceUpdate := time.Duration(now-tokenInfo.LastUpdated) * time.Millisecond
 
 		if timeSinceUpdate <= 1*time.Minute && price > 0 {
 			// Cache is fresh, use cached price

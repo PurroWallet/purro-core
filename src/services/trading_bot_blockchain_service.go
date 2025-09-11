@@ -107,8 +107,3 @@ func (s *TradingBotService) sendEthFromRoot(ctx context.Context, toAddress strin
 
 	return txHash, nil
 }
-
-// waitForTransaction waits for a transaction to be mined
-func (s *TradingBotService) waitForTransaction(ctx context.Context, txHash string) (*types.Receipt, error) {
-	return s.blockchainSvc.WaitForTransaction(ctx, txHash)
-}

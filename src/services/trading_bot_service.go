@@ -539,49 +539,6 @@ func (s *TradingBotService) executeTradeLiquidSwap(ctx context.Context, wallet *
 	return nil
 }
 
-// monitorSwapTransaction monitors a swap transaction and updates wallet balance when confirmed
-func (s *TradingBotService) monitorSwapTransaction(ctx context.Context, txHash string, wallet *models.TradingWallet) {
-	// Wait for a few seconds to allow the transaction to be mined
-	time.Sleep(10 * time.Second)
-
-	// Create a new context with a longer timeout
-	monitorCtx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-
-	// Check transaction status
-	receipt, err := s.waitForTransaction(monitorCtx, txHash)
-	if err != nil {
-		log.Printf("❌ Failed to get transaction receipt: %v", err)
-		return
-	}
-
-	// Check if transaction was successful
-	if receipt.Status != 1 {
-		log.Printf("❌ Transaction failed: %s", txHash)
-		return
-	}
-
-	// Get updated wallet balance from chain
-	balance, err := s.getEthBalance(wallet.Address)
-	if err != nil {
-		log.Printf("⚠️ Failed to get updated wallet balance: %v", err)
-		return
-	}
-
-	// Update wallet balance in database
-	if err := s.db.Model(wallet).UpdateColumn("balance", balance).Error; err != nil {
-		log.Printf("❌ Failed to update wallet balance: %v", err)
-		return
-	}
-
-	// Broadcast wallet balance changed
-	if s.wsService != nil {
-		s.wsService.BroadcastWalletBalanceChanged(wallet)
-	}
-
-	log.Printf("✅ Swap completed for wallet: %s, new balance: %.6f ETH", wallet.Address[:10], balance)
-}
-
 // requestRebalance requests funds from other wallets or the root wallet
 func (s *TradingBotService) requestRebalance(ctx context.Context, wallet *models.TradingWallet, config *models.TradingConfig) error {
 	// First check root wallet balance
@@ -723,18 +680,6 @@ func (s *TradingBotService) broadcastTradingOverview() {
 }
 
 // Helper functions
-func (s *TradingBotService) encryptPrivateKey(key []byte) string {
-	// Simple XOR encryption for demo (use proper encryption in production)
-	encrypted := make([]byte, len(key))
-	keyBytes := []byte(s.encryptionKey)
-
-	for i, b := range key {
-		encrypted[i] = b ^ keyBytes[i%len(keyBytes)]
-	}
-
-	return fmt.Sprintf("%x", encrypted)
-}
-
 func (s *TradingBotService) randomFloat(min, max float64) float64 {
 	r, _ := rand.Int(rand.Reader, big.NewInt(1000000))
 	return min + (max-min)*float64(r.Int64())/1000000.0
@@ -750,13 +695,6 @@ func (s *TradingBotService) generateFakeTxHash() string {
 	bytes := make([]byte, 32)
 	rand.Read(bytes)
 	return "0x" + fmt.Sprintf("%x", bytes)
-}
-
-func (s *TradingBotService) generateRandomHexString(length int) string {
-	// Generate a random hex string of given length
-	bytes := make([]byte, length/2)
-	rand.Read(bytes)
-	return fmt.Sprintf("%x", bytes)
 }
 
 // GetTradingStatus returns current bot status

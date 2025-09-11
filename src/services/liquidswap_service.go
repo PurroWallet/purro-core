@@ -72,22 +72,22 @@ func (s *LiquidSwapService) getDynamicGasPrice(ctx context.Context, client *ethc
 	// Step 3: Dynamic multiplier based on balance and network conditions
 	if balanceFloat >= 0.05 { // Rich wallet
 		gasMultiplier = 1.3 // 130% - prioritize success over cost
-		log.Printf("💎 Rich wallet strategy: 130% gas price (prioritize success)")
+		log.Printf("💎 Rich wallet strategy: 130%% gas price (prioritize success)")
 	} else if balanceFloat >= 0.02 { // Medium wallet
 		gasMultiplier = 1.15 // 115% - balanced approach
-		log.Printf("⚖️ Balanced wallet strategy: 115% gas price")
+		log.Printf("⚖️ Balanced wallet strategy: 115%% gas price")
 	} else if balanceFloat >= 0.01 { // Low balance
 		gasMultiplier = 1.05 // 105% - conservative but safe
-		log.Printf("🎯 Conservative wallet strategy: 105% gas price")
+		log.Printf("🎯 Conservative wallet strategy: 105%% gas price")
 	} else { // Very low balance
 		gasMultiplier = 0.95 // 95% - try to save gas but risky
-		log.Printf("⚠️ Emergency wallet strategy: 95% gas price (risky)")
+		log.Printf("⚠️ Emergency wallet strategy: 95%% gas price (risky)")
 	}
 
 	// Step 4: Network congestion adjustment (check recent blocks)
 	if s.isNetworkCongested(ctx, client) {
 		gasMultiplier += 0.1 // Add 10% for congested network
-		log.Printf("🚦 Network congestion detected: +10% gas price")
+		log.Printf("🚦 Network congestion detected: +10%% gas price")
 	}
 
 	// Step 5: Calculate final gas price
