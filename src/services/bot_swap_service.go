@@ -120,33 +120,21 @@ func (s *BotSwapService) ExecuteRandomTradingSession(ctx context.Context, reques
 	startTime := time.Now()
 
 	log.Printf("🤖 Starting Random Trading Session: %s", sessionID)
-	log.Printf("📋 Session Parameters:")
-	log.Printf("   Duration: %d minutes", request.SessionDurationMinutes)
-	log.Printf("   Swaps per bot: %d-%d", request.MinSwapsPerBot, request.MaxSwapsPerBot)  
-	log.Printf("   Min balance threshold: %.6f", request.MinBalanceThreshold)
-	log.Printf("   Max bots: %d", request.MaxBotsPerSession)
-	log.Printf("   Socket updates: %t", request.EnableSocketUpdates)
 
 	// Initialize session stats
 	stats := &SessionStats{
 		SessionProgress: 0,
 	}
 
-	// Session start - Only log, no WebSocket broadcast
-	log.Printf("🚀 Random trading session %s initiated", sessionID)
-
 	// Phase 1: Get active bots and check balances
-	log.Printf("📋 Phase 1: Retrieving active trading bots...")
 	bots, err := s.getActiveTradingBots(ctx, request.MaxBotsPerSession)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get active bots: %w", err)
 	}
 
 	stats.TotalBots = len(bots)
-	log.Printf("👥 Found %d active trading bots", len(bots))
 
 	// Phase 2: Fund bots if needed
-	log.Printf("💰 Phase 2: Checking and funding bot balances...")
 	fundedCount, err := s.checkAndFillBotBalances(ctx, bots, request.MinBalanceThreshold, request.EnableSocketUpdates)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fund bots: %w", err)
@@ -156,17 +144,14 @@ func (s *BotSwapService) ExecuteRandomTradingSession(ctx context.Context, reques
 	stats.SessionProgress = 25
 
 	// Phase 3: Generate random swap plans
-	log.Printf("🎲 Phase 3: Generating random swap plans...")
 	swapPlans, err := s.generateRandomSwapPlans(ctx, bots, request)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate swap plans: %w", err)
 	}
 
-	log.Printf("📝 Generated %d swap plans across %d bots", len(swapPlans), len(bots))
 	stats.SessionProgress = 50
 
 	// Phase 4: Execute swaps with randomized timing
-	log.Printf("🚀 Phase 4: Executing randomized swaps...")
 	swapResults, err := s.executeSwapsWithTiming(ctx, swapPlans, request.EnableSocketUpdates, stats)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute swaps: %w", err)
@@ -176,7 +161,7 @@ func (s *BotSwapService) ExecuteRandomTradingSession(ctx context.Context, reques
 	successCount := 0
 	failedCount := 0
 	failureReasons := make(map[SwapFailureReason]int)
-	
+
 	for _, result := range swapResults {
 		if result.Success {
 			successCount++
@@ -212,13 +197,13 @@ func (s *BotSwapService) ExecuteRandomTradingSession(ctx context.Context, reques
 	log.Printf("   Success rate: %.1f%%", float64(successCount)/float64(len(swapResults))*100)
 	log.Printf("   Session duration: %.2f seconds", sessionDuration.Seconds())
 	log.Printf("   Average time per swap: %.2f seconds", sessionDuration.Seconds()/float64(len(swapResults)))
-	
+
 	if failedCount > 0 {
 		log.Printf("❌ Failure Analysis:")
 		for reason, count := range failureReasons {
 			log.Printf("   %s: %d failures (%.1f%%)", reason, count, float64(count)/float64(failedCount)*100)
 		}
-		
+
 		// Cleanup failed swap attempts if needed
 		s.cleanupFailedSwaps(ctx, swapResults)
 	}
@@ -226,7 +211,7 @@ func (s *BotSwapService) ExecuteRandomTradingSession(ctx context.Context, reques
 	// Determine overall session success based on failure rate
 	successRate := float64(successCount) / float64(len(swapResults))
 	sessionSuccess := successRate >= 0.5 // Consider session successful if >= 50% swaps succeeded
-	
+
 	var message string
 	if sessionSuccess {
 		message = fmt.Sprintf("Trading session completed successfully. %d/%d swaps executed successfully (%.1f%% success rate).",
@@ -258,67 +243,175 @@ func (s *BotSwapService) getActiveTradingBots(ctx context.Context, maxBots int) 
 	return bots, nil
 }
 
-// checkAndFillBotBalances ensures all bots have sufficient balance for trading
+// checkAndFillBotBalances ensures all bots have sufficient balance for trading using real blockchain balance
 func (s *BotSwapService) checkAndFillBotBalances(ctx context.Context, bots []*models.TradingWallet,
 	minThreshold float64, enableUpdates bool) (int, error) {
+
+	// First, check if root wallet has sufficient balance for potential funding
+	rootBalance, err := s.tradingBotService.GetRootWalletBalance(ctx)
+	if err != nil {
+		log.Printf("⚠️ Failed to get root wallet balance for funding validation: %v", err)
+		return 0, fmt.Errorf("failed to validate root wallet balance: %w", err)
+	}
+	
+	log.Printf("🏦 Root wallet balance: %.6f HYPE (available for funding)", rootBalance)
+	
+	// Calculate total potential funding needed (worst case: all bots need 1.5x threshold + gas)
+	totalPotentialFunding := float64(len(bots)) * (minThreshold * 1.5 + 0.002)
+	
+	if rootBalance < 0.01 {
+		log.Printf("❌ Root wallet has insufficient balance (%.6f HYPE) - funding disabled", rootBalance)
+		return 0, fmt.Errorf("root wallet balance too low for funding: %.6f HYPE", rootBalance)
+	}
+	
+	if rootBalance < totalPotentialFunding {
+		log.Printf("⚠️ Root wallet balance (%.6f HYPE) may be insufficient for all bots (need ~%.6f HYPE)", rootBalance, totalPotentialFunding)
+	}
 
 	fundedCount := 0
 
 	for _, bot := range bots {
-		if bot.Balance < minThreshold {
-			log.Printf("💸 Bot %s below threshold (%.6f < %.6f), funding required",
-				bot.Address, bot.Balance, minThreshold)
-
+		// Get real HYPE balance from blockchain instead of database
+		realHypeBalance, err := s.getRealHypeBalanceForBot(ctx, bot.Address)
+		if err != nil {
+			log.Printf("❌ Failed to get real balance for bot %s: %v", bot.Address, err)
+			continue
+		}
+		
+		log.Printf("💰 Bot %s real balance: %.6f HYPE (threshold: %.6f)", bot.Address[:8]+"...", realHypeBalance, minThreshold)
+		
+		if realHypeBalance < minThreshold {
 			// Fund the bot from root wallet
-			fundAmount := minThreshold * 2 // Fund with 2x threshold for buffer
+			fundAmount := minThreshold * 1.5 // Fund with 1.5x threshold for buffer
+			
+			log.Printf("💰 Bot %s needs funding: %.6f < %.6f threshold, will fund with %.6f HYPE (1.5x buffer)", 
+				bot.Address[:8]+"...", realHypeBalance, minThreshold, fundAmount)
 
 			err := s.fundBotFromRootWallet(ctx, bot, fundAmount)
 			if err != nil {
-				log.Printf("❌ Failed to fund bot %s: %v", bot.Address, err)
+				// Enhanced error categorization and logging
+				errorCategory := "funding_error"
+				var userMessage string
+				
+				if strings.Contains(err.Error(), "insufficient root wallet balance") {
+					errorCategory = "insufficient_root_balance" 
+					userMessage = "Root wallet has insufficient balance for funding"
+					log.Printf("🏦 ❌ Root wallet funding failed for bot %s: %v", bot.Address[:8]+"...", err)
+				} else if strings.Contains(err.Error(), "blockchain transfer failed") {
+					errorCategory = "blockchain_transfer_error"
+					userMessage = "Blockchain transfer transaction failed"
+					log.Printf("⛓️ ❌ Blockchain transfer failed for bot %s: %v", bot.Address[:8]+"...", err)
+				} else if strings.Contains(err.Error(), "failed to get current real balance") {
+					errorCategory = "balance_check_error"
+					userMessage = "Failed to verify bot balance"
+					log.Printf("💰 ❌ Balance verification failed for bot %s: %v", bot.Address[:8]+"...", err)
+				} else {
+					userMessage = fmt.Sprintf("Funding failed: %v", err)
+					log.Printf("❌ General funding error for bot %s: %v", bot.Address[:8]+"...", err)
+				}
 
 				if enableUpdates {
 					s.emitSessionUpdate(&SessionProgressUpdate{
-						Type:        "error",
+						Type:        errorCategory,
 						BotWalletID: bot.ID,
-						Message:     fmt.Sprintf("Failed to fund bot: %v", err),
+						Message:     userMessage,
 						Timestamp:   time.Now(),
 					})
 				}
+				
+				// Continue with other bots even if one fails
 				continue
 			}
 
 			fundedCount++
-			log.Printf("✅ Bot %s funded with %.6f HYPE", bot.Address, fundAmount)
+			log.Printf("✅ Successfully funded bot %s with %.6f HYPE", bot.Address[:8]+"...", fundAmount)
 
 			if enableUpdates {
 				s.emitSessionUpdate(&SessionProgressUpdate{
 					Type:        "bot_funded",
 					BotWalletID: bot.ID,
-					Message:     fmt.Sprintf("Bot funded with %.6f HYPE", fundAmount),
+					Message:     fmt.Sprintf("Successfully funded with %.6f HYPE", fundAmount),
 					Timestamp:   time.Now(),
 				})
 			}
 		}
 	}
 
+	// Log funding summary
+	if fundedCount > 0 {
+		log.Printf("💼 Funding completed: %d/%d bots funded successfully", fundedCount, len(bots))
+	} else if len(bots) > 0 {
+		log.Printf("💼 Funding completed: All %d bots already have sufficient balance", len(bots))
+	}
+
 	return fundedCount, nil
 }
 
-// fundBotFromRootWallet transfers funds from root wallet to bot
+// getRealHypeBalanceForBot gets real HYPE balance from blockchain for a bot
+func (s *BotSwapService) getRealHypeBalanceForBot(ctx context.Context, walletAddress string) (float64, error) {
+	// Use the blockchain service to get real token balances
+	realBalances, err := s.blockchainService.GetRealTokenBalances(walletAddress)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get real token balances: %w", err)
+	}
+	
+	for _, balance := range realBalances {
+		if balance.Symbol == "HYPE" || balance.Token == constants.NATIVE_HYPE {
+			if parsed, err := strconv.ParseFloat(balance.Balance, 64); err == nil {
+				return parsed, nil
+			}
+		}
+	}
+	
+	return 0, nil // Return 0 if no HYPE balance found
+}
+
+// fundBotFromRootWallet transfers funds from root wallet to bot using real blockchain transfer
 func (s *BotSwapService) fundBotFromRootWallet(ctx context.Context, bot *models.TradingWallet, amount float64) error {
-	// This would typically call the existing funding service
-	// For now, simulate the funding by updating bot balance
-
-	// In a real implementation, this would:
-	// 1. Get root wallet private key
-	// 2. Create and sign transfer transaction
-	// 3. Send transaction to blockchain
-	// 4. Wait for confirmation
-	// 5. Update bot balance in database
-
-	// Simplified implementation for now:
+	log.Printf("💰 Funding bot %s with %.6f HYPE from root wallet", bot.Address[:8]+"...", amount)
+	
+	// Get current real balance first
+	realBalance, err := s.getRealHypeBalanceForBot(ctx, bot.Address)
+	if err != nil {
+		return fmt.Errorf("failed to get current real balance: %w", err)
+	}
+	
+	log.Printf("📊 Bot %s current real balance: %.6f HYPE", bot.Address[:8]+"...", realBalance)
+	
+	// Check if root wallet has enough balance to fund
+	rootBalance, err := s.tradingBotService.GetRootWalletBalance(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to get root wallet balance: %w", err)
+	}
+	
+	gasReserve := 0.002
+	totalNeeded := amount + gasReserve
+	if rootBalance < totalNeeded {
+		return fmt.Errorf("insufficient root wallet balance: have %.6f HYPE, need %.6f HYPE (%.6f fund + %.6f gas)", 
+			rootBalance, totalNeeded, amount, gasReserve)
+	}
+	
+	log.Printf("💸 Executing real blockchain transfer: %.6f HYPE from Root (%.6f) → Bot %s", amount, rootBalance, bot.Address[:8]+"...")
+	
+	// Execute real blockchain transfer using sendEthFromRoot
+	txHash, err := s.tradingBotService.sendEthFromRoot(ctx, bot.Address, amount)
+	if err != nil {
+		log.Printf("❌ Failed to fund bot %s: %v", bot.Address[:8]+"...", err)
+		return fmt.Errorf("blockchain transfer failed: %w", err)
+	}
+	
+	log.Printf("📤 Funding transaction submitted: %s", txHash)
+	
+	// Update bot balance in database (optimistically, will be corrected by balance sync)
 	bot.Balance += amount
-	return s.db.Save(bot).Error
+	if err := s.db.Save(bot).Error; err != nil {
+		log.Printf("⚠️ Failed to update bot balance in database: %v", err)
+		// Don't return error here as the blockchain transfer was successful
+	}
+	
+	log.Printf("✅ Bot %s funded successfully! TX: %s, New DB balance: %.6f HYPE", bot.Address[:8]+"...", txHash, bot.Balance)
+	
+	return nil
 }
 
 // generateRandomSwapPlans creates randomized swap plans for all bots
@@ -344,7 +437,6 @@ func (s *BotSwapService) generateRandomSwapPlans(ctx context.Context, bots []*mo
 	}
 
 	sessionEnd := sessionStart.Add(sessionDuration)
-	log.Printf("📊 Setting session duration to %.2f seconds for %d bots", sessionDuration.Seconds(), botCount)
 
 	for _, bot := range bots {
 		// Mỗi bot chỉ thực hiện đúng 1 lệnh swap
@@ -356,7 +448,6 @@ func (s *BotSwapService) generateRandomSwapPlans(ctx context.Context, bots []*mo
 
 		// Skip bots with insufficient balance (plan = nil)
 		if plan == nil {
-			log.Printf("⏭️ Skipping bot %s: insufficient balance for swap", bot.Address)
 			continue
 		}
 
@@ -399,7 +490,6 @@ func (s *BotSwapService) generateSwapPlanForBot(ctx context.Context, bot *models
 	// Get bot's token holdings to make intelligent decisions
 	holdings, err := s.getBotTokenHoldings(ctx, bot)
 	if err != nil {
-		log.Printf("⚠️ Could not get holdings for bot %s, using default swap", bot.Address)
 		holdings = []*TokenHolding{} // Empty holdings will trigger HYPE-based swap
 	}
 
@@ -408,7 +498,6 @@ func (s *BotSwapService) generateSwapPlanForBot(ctx context.Context, bot *models
 
 	// Skip bots with insufficient balance (amount = 0)
 	if amount <= 0 {
-		log.Printf("⏭️ Skipping bot %s: insufficient balance for minimum swap (amount: %.6f)", bot.ID, amount)
 		return nil, nil // Return nil to indicate this bot should be skipped
 	}
 
@@ -427,9 +516,7 @@ func (s *BotSwapService) getBotTokenHoldings(ctx context.Context, bot *models.Tr
 	// Try to get real balances from LiquidSwap API first
 	if s.blockchainService != nil {
 		realBalances, err := s.blockchainService.GetRealTokenBalances(bot.Address)
-		if err != nil {
-			log.Printf("⚠️ Failed to get real balances for bot %s, falling back to mock: %v", bot.Address, err)
-		} else {
+		if err == nil {
 			// Convert BlockchainService.TokenBalance to BotSwapService.TokenHolding
 			var holdings []*TokenHolding
 			for _, balance := range realBalances {
@@ -456,14 +543,12 @@ func (s *BotSwapService) getBotTokenHoldings(ctx context.Context, bot *models.Tr
 			}
 
 			if len(holdings) > 0 {
-				log.Printf("✅ Got %d real token holdings for bot %s", len(holdings), bot.Address[:8]+"...")
 				return holdings, nil
 			}
 		}
 	}
 
 	// Fallback to mock data if real API fails
-	log.Printf("🎭 Using mock holdings for bot %s", bot.Address[:8]+"...")
 	return s.generateMockHoldings(bot), nil
 }
 
@@ -512,7 +597,7 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 	availableTokens := []string{
 		"0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb", // USD₮0
 		"0xf2E6a23B1aA09565FDb3a77AF7772709De3f4F95", // LILLY
-		constants.WHYPE_ADDRESS,                        // WHYPE
+		constants.WHYPE_ADDRESS,                      // WHYPE
 	}
 
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
@@ -562,18 +647,18 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 		// Calculate optimal swap amount with improved logic
 		amount := calculateOptimalSwapAmount(largestHolding.Balance, largestHolding.Symbol, "largest_holding")
 
-		log.Printf("💎 Swapping largest holding: %.6f %s → %s (USD value: $%.2f)", 
+		log.Printf("💎 Swapping largest holding: %.6f %s → %s (USD value: $%.2f)",
 			amount, largestHolding.Symbol, getTokenSymbol(toToken), largestHolding.ValueUSD)
 
 		return fromToken, toToken, amount, "largest_holding"
 	}
 
-	// Step 4: Strategy 2 - Diversify WHYPE but preserve gas fees  
+	// Step 4: Strategy 2 - Diversify WHYPE but preserve gas fees
 	if totalHypeValue > minHypeReserve && whypeBalance > 0 {
 		// Calculate safe amount to swap (preserve gas reserve)
 		availableToSwap := totalHypeValue - minHypeReserve
 		maxSwappableWHYPE := math.Min(availableToSwap, whypeBalance)
-		
+
 		if maxSwappableWHYPE > 0.001 { // Minimum viable swap
 			fromToken := constants.WHYPE_ADDRESS
 			toToken := availableTokens[rng.Intn(len(availableTokens))]
@@ -585,17 +670,17 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 
 			// Use improved amount calculation
 			amount := calculateOptimalSwapAmount(maxSwappableWHYPE, "WHYPE", "whype_diversification")
-			
+
 			// Ensure we don't exceed available balance
 			if amount > maxSwappableWHYPE {
 				amount = maxSwappableWHYPE
 			}
-			
+
 			// Skip if amount is too small
 			if amount < 0.001 {
 				log.Printf("⚠️ WHYPE diversification amount too small: %.6f", amount)
 			} else {
-				log.Printf("💰 Diversifying WHYPE: %.6f WHYPE → %s (preserving %.6f HYPE for gas)", 
+				log.Printf("💰 Diversifying WHYPE: %.6f WHYPE → %s (preserving %.6f HYPE for gas)",
 					amount, getTokenSymbol(toToken), minHypeReserve)
 
 				return fromToken, toToken, amount, "whype_diversification"
@@ -607,22 +692,17 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 	if whypeBalance > 0.002 { // Very small emergency swap
 		fromToken := constants.WHYPE_ADDRESS
 		toToken := availableTokens[rng.Intn(len(availableTokens))]
-		
+
 		// Ensure different tokens
 		for toToken == constants.WHYPE_ADDRESS {
 			toToken = availableTokens[rng.Intn(len(availableTokens))]
 		}
 
 		amount := 0.001 // Fixed small amount
-		
-		log.Printf("🆘 Emergency small swap: %.6f WHYPE → %s", amount, getTokenSymbol(toToken))
+
 		return fromToken, toToken, amount, "emergency_swap"
 	}
 
-	// Step 6: Last resort - no suitable swap found
-	log.Printf("⚠️ No suitable swap found - insufficient balance after gas reserve (HYPE: %.6f, min reserve: %.6f)", 
-		totalHypeValue, minHypeReserve)
-	
 	return constants.WHYPE_ADDRESS, availableTokens[0], 0.001, "no_suitable_swap"
 }
 
@@ -645,22 +725,22 @@ func calculateOptimalSwapAmount(balance float64, tokenSymbol string, strategy st
 	// Define minimum swap thresholds based on token type
 	var minAmount float64
 	var maxPercentage float64
-	
+
 	switch tokenSymbol {
 	case "HYPE", "WHYPE":
-		minAmount = 0.001  // 0.001 HYPE minimum (~$0.0001 at $0.12)
+		minAmount = 0.001   // 0.001 HYPE minimum (~$0.0001 at $0.12)
 		maxPercentage = 0.8 // Max 80% for native tokens (preserve for gas)
 	case "LILLY":
-		minAmount = 1.0    // 1.0 LILLY minimum
+		minAmount = 1.0     // 1.0 LILLY minimum
 		maxPercentage = 0.9 // Can swap up to 90% of ERC20 tokens
 	case "USD₮0":
-		minAmount = 0.1    // 0.1 USD₮0 minimum
+		minAmount = 0.1 // 0.1 USD₮0 minimum
 		maxPercentage = 0.9
 	default:
-		minAmount = 0.001  // Conservative default
+		minAmount = 0.001 // Conservative default
 		maxPercentage = 0.8
 	}
-	
+
 	// Calculate percentage based on strategy
 	var swapPercentage float64
 	switch strategy {
@@ -673,14 +753,14 @@ func calculateOptimalSwapAmount(balance float64, tokenSymbol string, strategy st
 	default:
 		swapPercentage = 0.5 + rand.Float64()*0.3 // 50-80%
 	}
-	
+
 	// Apply max percentage limit
 	if swapPercentage > maxPercentage {
 		swapPercentage = maxPercentage
 	}
-	
+
 	amount := balance * swapPercentage
-	
+
 	// Ensure minimum amount
 	if amount < minAmount {
 		if balance >= minAmount {
@@ -690,15 +770,7 @@ func calculateOptimalSwapAmount(balance float64, tokenSymbol string, strategy st
 			return 0
 		}
 	}
-	
-	log.Printf("📊 Amount Calculation:")
-	log.Printf("   Token: %s", tokenSymbol)
-	log.Printf("   Balance: %.6f", balance)
-	log.Printf("   Strategy: %s", strategy)
-	log.Printf("   Percentage: %.1f%%", swapPercentage*100)
-	log.Printf("   Amount: %.6f", amount)
-	log.Printf("   Min threshold: %.6f", minAmount)
-	
+
 	return amount
 }
 
@@ -707,10 +779,10 @@ func getTokenSymbol(tokenAddress string) string {
 	tokenSymbols := map[string]string{
 		"0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb": "USD₮0",
 		"0xf2E6a23B1aA09565FDb3a77AF7772709De3f4F95": "LILLY",
-		constants.WHYPE_ADDRESS:                        "WHYPE",
-		constants.NATIVE_HYPE:                          "HYPE",
+		constants.WHYPE_ADDRESS:                      "WHYPE",
+		constants.NATIVE_HYPE:                        "HYPE",
 	}
-	
+
 	if symbol, exists := tokenSymbols[tokenAddress]; exists {
 		return symbol
 	}
@@ -729,23 +801,23 @@ func (s *BotSwapService) isValidTokenAddress(address string) bool {
 		"hype",
 		"HYPE",
 	}
-	
+
 	// Check for native token variants first
 	for _, variant := range nativeTokenVariants {
 		if strings.EqualFold(address, variant) {
 			return true
 		}
 	}
-	
+
 	// Check if it's a valid Ethereum address format
 	if len(address) != 42 {
 		return false
 	}
-	
+
 	if !strings.HasPrefix(strings.ToLower(address), "0x") {
 		return false
 	}
-	
+
 	// Check that remaining 40 characters are valid hex
 	hexPart := address[2:]
 	for _, char := range hexPart {
@@ -753,7 +825,7 @@ func (s *BotSwapService) isValidTokenAddress(address string) bool {
 			return false
 		}
 	}
-	
+
 	return true
 }
 
@@ -784,8 +856,6 @@ func (s *BotSwapService) executeSwapsWithTiming(ctx context.Context, plans []*Ra
 	}
 	concurrencySemaphore := make(chan struct{}, maxConcurrent)
 
-	log.Printf("🚀 Launching %d swap operations with max %d concurrent goroutines", totalPlans, maxConcurrent)
-
 	// Launch goroutines for each swap plan
 	for i, plan := range plans {
 		// Make copies of variables for goroutine to prevent race conditions
@@ -810,7 +880,6 @@ func (s *BotSwapService) executeSwapsWithTiming(ctx context.Context, plans []*Ra
 				if waitDuration > maxWaitTime {
 					waitDuration = maxWaitTime
 				}
-				log.Printf("⏰ Bot %s waiting %.2f seconds for next swap...", plan.BotWalletID, waitDuration.Seconds())
 				time.Sleep(waitDuration)
 			}
 
@@ -878,32 +947,20 @@ type SwapFailureReason string
 
 const (
 	FailureInsufficientBalance SwapFailureReason = "insufficient_balance"
-	FailureNetworkError       SwapFailureReason = "network_error"
-	FailureInvalidRoute       SwapFailureReason = "invalid_route"
-	FailureGasError          SwapFailureReason = "gas_error"
-	FailureContractError     SwapFailureReason = "contract_error"
-	FailureUnknown           SwapFailureReason = "unknown"
+	FailureNetworkError        SwapFailureReason = "network_error"
+	FailureInvalidRoute        SwapFailureReason = "invalid_route"
+	FailureGasError            SwapFailureReason = "gas_error"
+	FailureContractError       SwapFailureReason = "contract_error"
+	FailureUnknown             SwapFailureReason = "unknown"
 )
 
 // executeSwapPlan executes a single swap plan with comprehensive error handling and debug logging
 func (s *BotSwapService) executeSwapPlan(ctx context.Context, plan *RandomSwapPlan) *SwapResult {
-	swapStartTime := time.Now()
-	
 	fromSymbol := s.getTokenSymbol(plan.FromToken)
 	toSymbol := s.getTokenSymbol(plan.ToToken)
-	
-	log.Printf("🔄 Executing swap: Bot %s, %.6f %s → %s (%s)",
-		plan.BotWalletID, plan.Amount, fromSymbol, toSymbol, plan.SwapReason)
-	log.Printf("🔍 Swap Debug Info:")
-	log.Printf("   Execution time: %s", plan.ExecutionTime.Format("15:04:05.000"))
-	log.Printf("   From token: %s (%s)", plan.FromToken, fromSymbol)
-	log.Printf("   To token: %s (%s)", plan.ToToken, toSymbol)
-	log.Printf("   Amount: %.6f", plan.Amount)
-	log.Printf("   Strategy: %s", plan.SwapReason)
-	
+
 	// Validate token addresses before proceeding
 	if !s.isValidTokenAddress(plan.FromToken) {
-		log.Printf("❌ Invalid fromToken address: %s", plan.FromToken)
 		return &SwapResult{
 			FromToken:       plan.FromToken,
 			ToToken:         plan.ToToken,
@@ -913,9 +970,8 @@ func (s *BotSwapService) executeSwapPlan(ctx context.Context, plan *RandomSwapPl
 			ErrorMsg:        fmt.Sprintf("Invalid fromToken address: %s", plan.FromToken),
 		}
 	}
-	
+
 	if !s.isValidTokenAddress(plan.ToToken) {
-		log.Printf("❌ Invalid toToken address: %s", plan.ToToken)
 		return &SwapResult{
 			FromToken:       plan.FromToken,
 			ToToken:         plan.ToToken,
@@ -937,7 +993,6 @@ func (s *BotSwapService) executeSwapPlan(ctx context.Context, plan *RandomSwapPl
 
 	// Pre-swap validation
 	if err := s.validateSwapPlan(ctx, plan); err != nil {
-		log.Printf("❌ Swap validation failed for bot %s: %v", plan.BotWalletID, err)
 		result.ErrorMsg = fmt.Sprintf("Validation failed: %v", err)
 		s.trackSwapFailure(plan, FailureInvalidRoute, err)
 		return result
@@ -947,7 +1002,6 @@ func (s *BotSwapService) executeSwapPlan(ctx context.Context, plan *RandomSwapPl
 	fromToken := plan.FromToken
 	if plan.FromToken == constants.NATIVE_HYPE {
 		fromToken = constants.WHYPE_ADDRESS
-		log.Printf("🔄 Auto-converting HYPE to WHYPE for swap to avoid wrapping issues")
 		result.FromToken = fromToken // Update result to reflect actual token used
 		result.FromTokenSymbol = s.getTokenSymbol(fromToken)
 	}
@@ -966,12 +1020,10 @@ func (s *BotSwapService) executeSwapPlan(ctx context.Context, plan *RandomSwapPl
 	response, err := s.executeSwapWithRetry(ctx, swapRequest, 2) // Max 2 retries
 	if err != nil {
 		failureReason := s.categorizeSwapError(err)
-		log.Printf("❌ Swap failed after retries for bot %s: %v (reason: %s)", 
-			plan.BotWalletID, err, failureReason)
-		
+
 		result.ErrorMsg = err.Error()
 		s.trackSwapFailure(plan, failureReason, err)
-		
+
 		// Do NOT create mock data - return actual failure
 		return result
 	}
@@ -984,21 +1036,15 @@ func (s *BotSwapService) executeSwapPlan(ctx context.Context, plan *RandomSwapPl
 		result.ToAmount = response.ToAmount
 		result.ExplorerURL = fmt.Sprintf("https://hyperevmscan.io/tx/%s", response.TxHash)
 
-		swapDuration := time.Since(swapStartTime)
-		log.Printf("✅ Swap successful for bot %s: %s (took %.3f seconds)", 
-			plan.BotWalletID, result.ExplorerURL, swapDuration.Seconds())
 		s.trackSwapSuccess(plan, result)
-		
+
 		return result
 	}
 
 	// Handle case where response indicates failure
-	swapDuration := time.Since(swapStartTime)
-	log.Printf("❌ Swap returned failure response for bot %s: %s (took %.3f seconds)", 
-		plan.BotWalletID, response.Message, swapDuration.Seconds())
 	result.ErrorMsg = fmt.Sprintf("Swap service returned failure: %s", response.Message)
 	s.trackSwapFailure(plan, FailureContractError, fmt.Errorf("%s", response.Message))
-	
+
 	return result
 }
 
@@ -1008,59 +1054,54 @@ func (s *BotSwapService) validateSwapPlan(ctx context.Context, plan *RandomSwapP
 	if plan.Amount <= 0 {
 		return fmt.Errorf("invalid swap amount: %.6f", plan.Amount)
 	}
-	
+
 	if plan.FromToken == plan.ToToken {
 		return fmt.Errorf("cannot swap token to itself")
 	}
-	
+
 	// Validate token addresses
 	if plan.FromToken == "" || plan.ToToken == "" {
 		return fmt.Errorf("invalid token addresses")
 	}
-	
+
 	// Check minimum swap amount (avoid dust transactions)
 	if plan.Amount < 0.001 {
 		return fmt.Errorf("swap amount too small: %.6f (minimum: 0.001)", plan.Amount)
 	}
-	
+
 	return nil
 }
 
 // executeSwapWithRetry executes swap with retry logic for transient failures
 func (s *BotSwapService) executeSwapWithRetry(ctx context.Context, request dtos.SwapRequest, maxRetries int) (*dtos.TestSwapResponse, error) {
 	var lastErr error
-	
+
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		if attempt > 0 {
 			// Wait before retry with exponential backoff
 			waitTime := time.Duration(attempt*2) * time.Second
-			log.Printf("⏳ Retrying swap in %v (attempt %d/%d)", waitTime, attempt+1, maxRetries+1)
 			time.Sleep(waitTime)
 		}
-		
+
 		response, err := s.tradingBotService.UnifiedSwap(ctx, request)
 		if err == nil {
 			return response, nil
 		}
-		
+
 		lastErr = err
-		
+
 		// Check if error is retryable
 		if !s.isRetryableError(err) {
-			log.Printf("❌ Non-retryable error, aborting retries: %v", err)
 			break
 		}
-		
-		log.Printf("⚠️ Retryable error on attempt %d: %v", attempt+1, err)
 	}
-	
 	return nil, fmt.Errorf("swap failed after %d retries: %w", maxRetries+1, lastErr)
 }
 
 // isRetryableError determines if an error is worth retrying
 func (s *BotSwapService) isRetryableError(err error) bool {
 	errorStr := strings.ToLower(err.Error())
-	
+
 	// Network/timeout errors are retryable
 	retryablePatterns := []string{
 		"timeout",
@@ -1071,13 +1112,13 @@ func (s *BotSwapService) isRetryableError(err error) bool {
 		"nonce too low",
 		"replacement transaction underpriced",
 	}
-	
+
 	for _, pattern := range retryablePatterns {
 		if strings.Contains(errorStr, pattern) {
 			return true
 		}
 	}
-	
+
 	return false
 }
 
@@ -1086,11 +1127,11 @@ func (s *BotSwapService) categorizeSwapError(err error) SwapFailureReason {
 	if err == nil {
 		return FailureUnknown
 	}
-	
+
 	errorStr := strings.ToLower(err.Error())
-	
+
 	// Enhanced pattern matching for better categorization
-	
+
 	// Balance-related errors
 	balancePatterns := []string{
 		"insufficient balance",
@@ -1104,7 +1145,7 @@ func (s *BotSwapService) categorizeSwapError(err error) SwapFailureReason {
 			return FailureInsufficientBalance
 		}
 	}
-	
+
 	// Gas-related errors
 	gasPatterns := []string{
 		"gas",
@@ -1118,7 +1159,7 @@ func (s *BotSwapService) categorizeSwapError(err error) SwapFailureReason {
 			return FailureGasError
 		}
 	}
-	
+
 	// Network/connectivity errors
 	networkPatterns := []string{
 		"network",
@@ -1134,7 +1175,7 @@ func (s *BotSwapService) categorizeSwapError(err error) SwapFailureReason {
 			return FailureNetworkError
 		}
 	}
-	
+
 	// Validation errors
 	validationPatterns := []string{
 		"validation failed",
@@ -1149,7 +1190,7 @@ func (s *BotSwapService) categorizeSwapError(err error) SwapFailureReason {
 			return FailureInvalidRoute
 		}
 	}
-	
+
 	// Contract/blockchain errors
 	contractPatterns := []string{
 		"revert",
@@ -1165,7 +1206,7 @@ func (s *BotSwapService) categorizeSwapError(err error) SwapFailureReason {
 			return FailureContractError
 		}
 	}
-	
+
 	// Route/liquidity errors
 	routePatterns := []string{
 		"route",
@@ -1180,7 +1221,7 @@ func (s *BotSwapService) categorizeSwapError(err error) SwapFailureReason {
 			return FailureInvalidRoute
 		}
 	}
-	
+
 	// Log unrecognized error patterns for improvement
 	log.Printf("⚠️ Unrecognized error pattern: %s", errorStr)
 	return FailureUnknown
@@ -1195,7 +1236,7 @@ func (s *BotSwapService) trackSwapFailure(plan *RandomSwapPlan, reason SwapFailu
 	log.Printf("   Reason: %s", reason)
 	log.Printf("   Error: %v", err)
 	log.Printf("   Strategy: %s", plan.SwapReason)
-	
+
 	// TODO: Store failure metrics in database for analysis
 	// This could help identify patterns and improve bot strategies
 }
@@ -1208,24 +1249,24 @@ func (s *BotSwapService) trackSwapSuccess(plan *RandomSwapPlan, result *SwapResu
 	log.Printf("   Amount: %s → %s", result.FromAmount, result.ToAmount)
 	log.Printf("   TxHash: %s", result.TxHash)
 	log.Printf("   Strategy: %s", plan.SwapReason)
-	
+
 	// TODO: Store success metrics in database for analysis
 }
 
 // cleanupFailedSwaps performs cleanup operations for failed swap attempts
 func (s *BotSwapService) cleanupFailedSwaps(ctx context.Context, results []*SwapResult) {
 	log.Printf("🧹 Starting cleanup for failed swap attempts...")
-	
+
 	failedCount := 0
 	for _, result := range results {
 		if !result.Success {
 			failedCount++
-			
+
 			// Log detailed failure information for debugging
 			log.Printf("🔍 Failed Swap Details:")
 			log.Printf("   Tokens: %s (%s) → %s (%s)", result.FromTokenSymbol, result.FromToken, result.ToTokenSymbol, result.ToToken)
 			log.Printf("   Error: %s", result.ErrorMsg)
-			
+
 			// TODO: Add specific cleanup actions:
 			// 1. Cancel any pending transactions if applicable
 			// 2. Reset bot state if needed
@@ -1233,10 +1274,10 @@ func (s *BotSwapService) cleanupFailedSwaps(ctx context.Context, results []*Swap
 			// 4. Send alerts if failure rate is too high
 		}
 	}
-	
+
 	if failedCount > 0 {
 		log.Printf("🧹 Cleanup completed for %d failed swap attempts", failedCount)
-		
+
 		// TODO: Implement database cleanup
 		// - Remove any partial transaction records
 		// - Update bot status/error counters
@@ -1388,17 +1429,13 @@ func (s *BotSwapService) emitSessionUpdate(update *SessionProgressUpdate) {
 
 		// Skip filtered messages
 		if update.Type == "filtered_message" {
-			log.Printf("🔇 Filtered WebSocket message: %s", update.Message)
 			return
 		}
 
 		// Send real-time update to all connected clients
 		s.wsService.Broadcast("trade_update", update)
-		log.Printf("🔔 Socket Update [%s]: %s", update.Type, update.Message)
-	} else {
-		// Fallback to logging if WebSocket service not available
-		log.Printf("📝 [No WebSocket] %s: %s", update.Type, update.Message)
 	}
+
 }
 
 func (s *BotSwapService) sanitizeUpdateMessage(update *SessionProgressUpdate) {

@@ -62,7 +62,7 @@ func NewTradingBotService(encryptionKey string, wsService *WebSocketService, cfg
 	// Create LiquidSwapService
 	liquidSwapSvc := NewLiquidSwapService(chainID.Int64(), wsService)
 
-	return &TradingBotService{
+	service := &TradingBotService{
 		db:            database.GetDB(),
 		encryptionKey: encryptionKey,
 		wsService:     wsService,
@@ -74,6 +74,13 @@ func NewTradingBotService(encryptionKey string, wsService *WebSocketService, cfg
 		blockchainSvc: blockchainSvc,
 		liquidSwapSvc: liquidSwapSvc,
 	}
+
+	// Initialize root wallet
+	if err := service.initRootWallet(context.Background()); err != nil {
+		log.Fatalf("Failed to initialize root wallet: %v", err)
+	}
+
+	return service
 }
 
 // GenerateWallet creates a new trading wallet with encrypted private key
@@ -261,7 +268,7 @@ func (s *TradingBotService) FundAllTradingWallets(ctx context.Context) (map[stri
 		return nil, fmt.Errorf("failed to get root wallet balance: %w", err)
 	}
 
-	if rootBalance <= 0.05 {
+	if rootBalance <= 0.01 {
 		return nil, fmt.Errorf("root wallet has insufficient balance (%.4f ETH)", rootBalance)
 	}
 

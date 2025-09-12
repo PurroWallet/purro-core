@@ -36,7 +36,6 @@ type LiquidSwapService struct {
 
 // getDynamicGasPrice intelligently calculates optimal gas price based on network conditions and wallet balance
 func (s *LiquidSwapService) getDynamicGasPrice(ctx context.Context, client *ethclient.Client, wallet *models.TradingWallet) *big.Int {
-	log.Printf("🧠 Dynamic Gas Price Calculator")
 
 	// Step 1: Get wallet balance to determine strategy
 	walletAddr := common.HexToAddress(wallet.Address)
@@ -49,8 +48,6 @@ func (s *LiquidSwapService) getDynamicGasPrice(ctx context.Context, client *ethc
 	balanceETH := new(big.Float).Quo(new(big.Float).SetInt(balance), new(big.Float).SetInt(big.NewInt(1e18)))
 	balanceFloat, _ := balanceETH.Float64()
 
-	log.Printf("💰 Wallet balance for gas strategy: %.6f HYPE", balanceFloat)
-
 	// Step 2: Fetch network gas price from multiple sources
 	var baseGasPrice *big.Int
 	var gasMultiplier float64
@@ -58,37 +55,29 @@ func (s *LiquidSwapService) getDynamicGasPrice(ctx context.Context, client *ethc
 	// Try hypergas.io first
 	if networkGas := s.fetchHypergasIO(); networkGas != nil {
 		baseGasPrice = networkGas
-		log.Printf("📡 Using hypergas.io as base price")
 	} else {
 		// Fallback to network suggested price
 		if suggested, err := client.SuggestGasPrice(ctx); err == nil {
 			baseGasPrice = suggested
-			log.Printf("📡 Using network suggested price as fallback")
 		} else {
 			baseGasPrice = s.gasPrice
-			log.Printf("📡 Using service default price as last resort")
 		}
 	}
 
 	// Step 3: Dynamic multiplier based on balance and network conditions
 	if balanceFloat >= 0.05 { // Rich wallet
 		gasMultiplier = 1.3 // 130% - prioritize success over cost
-		log.Printf("💎 Rich wallet strategy: 130%% gas price (prioritize success)")
 	} else if balanceFloat >= 0.02 { // Medium wallet
 		gasMultiplier = 1.15 // 115% - balanced approach
-		log.Printf("⚖️ Balanced wallet strategy: 115%% gas price")
 	} else if balanceFloat >= 0.01 { // Low balance
 		gasMultiplier = 1.05 // 105% - conservative but safe
-		log.Printf("🎯 Conservative wallet strategy: 105%% gas price")
 	} else { // Very low balance
 		gasMultiplier = 0.95 // 95% - try to save gas but risky
-		log.Printf("⚠️ Emergency wallet strategy: 95%% gas price (risky)")
 	}
 
 	// Step 4: Network congestion adjustment (check recent blocks)
 	if s.isNetworkCongested(ctx, client) {
 		gasMultiplier += 0.1 // Add 10% for congested network
-		log.Printf("🚦 Network congestion detected: +10%% gas price")
 	}
 
 	// Step 5: Calculate final gas price
@@ -375,7 +364,6 @@ func (s *LiquidSwapService) GetPlatformQuote(ctx context.Context, inputToken, ou
 	// Use Platform API URL (proven working)
 	reqURL := fmt.Sprintf("https://liqd.ag/api/swap/quote?%s", params.Encode())
 	
-	log.Printf("📞 Platform API URL: %s", reqURL)
 
 	// Create request with timeout
 	httpReq, err := http.NewRequestWithContext(ctx, "GET", reqURL, nil)
@@ -409,8 +397,6 @@ func (s *LiquidSwapService) GetPlatformQuote(ctx context.Context, inputToken, ou
 		return nil, fmt.Errorf("platform API returned success=false")
 	}
 
-	log.Printf("✅ Platform Quote - Price Impact: %s, Output: %s", 
-		platformResp.AveragePriceImpact, platformResp.AmountOut)
 
 	return &platformResp, nil
 }
