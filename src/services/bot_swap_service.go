@@ -259,9 +259,9 @@ func (s *BotSwapService) checkAndFillBotBalances(ctx context.Context, bots []*mo
 	// Calculate total potential funding needed (worst case: all bots need 1.5x threshold + gas)
 	totalPotentialFunding := float64(len(bots)) * (minThreshold * 1.5 + 0.002)
 	
-	if rootBalance < 0.01 {
-		log.Printf("❌ Root wallet has insufficient balance (%.6f HYPE) - funding disabled", rootBalance)
-		return 0, fmt.Errorf("root wallet balance too low for funding: %.6f HYPE", rootBalance)
+	canFund := rootBalance >= 0.01
+	if !canFund {
+		log.Printf("⚠️ Root wallet balance too low (%.6f HYPE) - SKIPPING funding, will check existing bot balances", rootBalance)
 	}
 	
 	if rootBalance < totalPotentialFunding {
@@ -269,6 +269,7 @@ func (s *BotSwapService) checkAndFillBotBalances(ctx context.Context, bots []*mo
 	}
 
 	fundedCount := 0
+	botsWithSufficientBalance := 0
 
 	for _, bot := range bots {
 		// Get real HYPE balance from blockchain instead of database
@@ -280,7 +281,19 @@ func (s *BotSwapService) checkAndFillBotBalances(ctx context.Context, bots []*mo
 		
 		log.Printf("💰 Bot %s real balance: %.6f HYPE (threshold: %.6f)", bot.Address[:8]+"...", realHypeBalance, minThreshold)
 		
+		// Count bots with sufficient balance
+		if realHypeBalance >= minThreshold {
+			botsWithSufficientBalance++
+		}
+		
 		if realHypeBalance < minThreshold {
+			// Check if we can fund this bot
+			if !canFund {
+				log.Printf("⏭️ Skipping funding for bot %s - root wallet balance too low (%.6f HYPE)", 
+					bot.Address[:8]+"...", rootBalance)
+				continue
+			}
+			
 			// Fund the bot from root wallet
 			fundAmount := minThreshold * 1.5 // Fund with 1.5x threshold for buffer
 			
@@ -337,11 +350,22 @@ func (s *BotSwapService) checkAndFillBotBalances(ctx context.Context, bots []*mo
 		}
 	}
 
+	// Check if we have any bots that can proceed with swaps
+	if botsWithSufficientBalance == 0 && !canFund {
+		log.Printf("❌ No bots have sufficient balance and root wallet too low for funding")
+		return 0, fmt.Errorf("no bots have sufficient balance (%.6f HYPE threshold) and root wallet balance too low (%.6f HYPE) for funding", 
+			minThreshold, rootBalance)
+	}
+
 	// Log funding summary
 	if fundedCount > 0 {
-		log.Printf("💼 Funding completed: %d/%d bots funded successfully", fundedCount, len(bots))
-	} else if len(bots) > 0 {
-		log.Printf("💼 Funding completed: All %d bots already have sufficient balance", len(bots))
+		log.Printf("💼 Funding completed: %d/%d bots funded, %d bots already have sufficient balance", 
+			fundedCount, len(bots), botsWithSufficientBalance)
+	} else if botsWithSufficientBalance > 0 {
+		log.Printf("💼 Funding completed: %d/%d bots already have sufficient balance, %d skipped due to low root wallet", 
+			botsWithSufficientBalance, len(bots), len(bots)-botsWithSufficientBalance)
+	} else {
+		log.Printf("💼 Funding completed: No action needed for %d bots", len(bots))
 	}
 
 	return fundedCount, nil
