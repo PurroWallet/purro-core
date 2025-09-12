@@ -6,6 +6,7 @@ import (
 	"log"
 	"math"
 	"math/rand"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,6 +23,7 @@ import (
 // BotSwapService handles automated trading bot swap operations
 type BotSwapService struct {
 	tradingBotService *TradingBotService
+	blockchainService *BlockchainService
 	wsService         *WebSocketService
 	config            *config.Config
 	db                *gorm.DB
@@ -94,8 +96,16 @@ type TokenHolding struct {
 
 // NewBotSwapService creates a new BotSwapService
 func NewBotSwapService(tradingBotService *TradingBotService, wsService *WebSocketService, config *config.Config, db *gorm.DB) *BotSwapService {
+	// Create blockchain service for real balance fetching
+	blockchainService, err := NewBlockchainService(&config.Blockchain)
+	if err != nil {
+		log.Printf("⚠️ Failed to create blockchain service for bot swaps: %v", err)
+		blockchainService = nil // Will fallback to mock data
+	}
+
 	return &BotSwapService{
 		tradingBotService: tradingBotService,
+		blockchainService: blockchainService,
 		wsService:         wsService,
 		config:            config,
 		db:                db,
@@ -353,59 +363,100 @@ func (s *BotSwapService) generateSwapPlanForBot(ctx context.Context, bot *models
 
 // getBotTokenHoldings retrieves current token holdings for a bot
 func (s *BotSwapService) getBotTokenHoldings(ctx context.Context, bot *models.TradingWallet) ([]*TokenHolding, error) {
-	// In a real implementation, this would query blockchain for token balances
-	// For now, return mock holdings based on bot balance
+	// Try to get real balances from LiquidSwap API first
+	if s.blockchainService != nil {
+		realBalances, err := s.blockchainService.GetRealTokenBalances(bot.Address)
+		if err != nil {
+			log.Printf("⚠️ Failed to get real balances for bot %s, falling back to mock: %v", bot.Address, err)
+		} else {
+			// Convert BlockchainService.TokenBalance to BotSwapService.TokenHolding
+			var holdings []*TokenHolding
+			for _, balance := range realBalances {
+				// Parse balance string to float64
+				balanceFloat := 0.0
+				if balance.Balance != "" {
+					if parsed, err := strconv.ParseFloat(balance.Balance, 64); err == nil {
+						balanceFloat = parsed
+					}
+				}
 
-	// Create local RNG
+				// Skip zero balances
+				if balanceFloat == 0 {
+					continue
+				}
+
+				holding := &TokenHolding{
+					TokenAddress: balance.Token,
+					Symbol:       balance.Symbol,
+					Balance:      balanceFloat,
+					ValueUSD:     balance.ValueUSD,
+				}
+				holdings = append(holdings, holding)
+			}
+
+			if len(holdings) > 0 {
+				log.Printf("✅ Got %d real token holdings for bot %s", len(holdings), bot.Address[:8]+"...")
+				return holdings, nil
+			}
+		}
+	}
+
+	// Fallback to mock data if real API fails
+	log.Printf("🎭 Using mock holdings for bot %s", bot.Address[:8]+"...")
+	return s.generateMockHoldings(bot), nil
+}
+
+// generateMockHoldings creates mock token holdings for fallback scenarios
+func (s *BotSwapService) generateMockHoldings(bot *models.TradingWallet) []*TokenHolding {
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
-
 	holdings := []*TokenHolding{}
 
-	// If bot has HYPE balance, include it
+	// Convert HYPE balance to WHYPE for swapping to avoid wrapping issues
 	if bot.Balance > 0 {
 		holdings = append(holdings, &TokenHolding{
-			TokenAddress: constants.NATIVE_HYPE,
-			Symbol:       "HYPE",
+			TokenAddress: constants.WHYPE_ADDRESS, // Use WHYPE instead of HYPE
+			Symbol:       "WHYPE",
 			Balance:      bot.Balance,
-			ValueUSD:     bot.Balance * 0.1, // Mock USD value
+			ValueUSD:     bot.Balance * 0.12, // Mock USD value ($0.12 per HYPE)
 		})
 	}
 
 	// Add some mock token holdings for demonstration
-	// In production, this would query actual on-chain balances
-	mockTokens := []string{
-		"0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb",
-		"0xf2E6a23B1aA09565FDb3a77AF7772709De3f4F95",
-		constants.WHYPE_ADDRESS,
+	mockTokens := []struct {
+		Address string
+		Symbol  string
+	}{
+		{"0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb", "USD₮0"},
+		{"0xf2E6a23B1aA09565FDb3a77AF7772709De3f4F95", "LILLY"},
 	}
 
-	for i, tokenAddr := range mockTokens {
+	for _, token := range mockTokens {
 		if rng.Float64() < 0.3 { // 30% chance bot has this token
+			balance := rng.Float64() * 0.01 // Random small balance
 			holdings = append(holdings, &TokenHolding{
-				TokenAddress: tokenAddr,
-				Symbol:       fmt.Sprintf("TOKEN%d", i+1),
-				Balance:      rng.Float64() * 0.01, // Random small balance
-				ValueUSD:     rng.Float64() * 10,   // Random USD value
+				TokenAddress: token.Address,
+				Symbol:       token.Symbol,
+				Balance:      balance,
+				ValueUSD:     balance * (0.5 + rng.Float64()*1.5), // Random USD value
 			})
 		}
 	}
 
-	return holdings, nil
+	return holdings
 }
 
-// selectOptimalSwapPair intelligently selects swap pair based on holdings
+// selectOptimalSwapPair intelligently selects swap pair based on holdings with gas fee reservation
 func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBalance float64) (string, string, float64, string) {
 	// Available tokens for swapping
 	availableTokens := []string{
-		"0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb",
-		"0xf2E6a23B1aA09565FDb3a77AF7772709De3f4F95",
-		constants.WHYPE_ADDRESS,
+		"0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb", // USD₮0
+		"0xf2E6a23B1aA09565FDb3a77AF7772709De3f4F95", // LILLY
+		constants.WHYPE_ADDRESS,                        // WHYPE
 	}
 
-	// Create a local random source
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
 
-	// Find largest non-HYPE holding
+	// Step 1: Find largest holding by USD value (excluding native HYPE for gas reserve)
 	var largestHolding *TokenHolding
 	for _, holding := range holdings {
 		if holding.TokenAddress != constants.NATIVE_HYPE && holding.Balance > 0 {
@@ -415,8 +466,24 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 		}
 	}
 
-	// 70% chance to swap largest holding if available
-	if largestHolding != nil && rng.Float64() < 0.7 {
+	// Step 2: Calculate gas fee reservation for HYPE/WHYPE
+	minHypeReserve := constants.MIN_HYPE_RESERVE // 0.005 HYPE minimum
+	var hypeBalance float64
+	var whypeBalance float64
+
+	// Find HYPE and WHYPE balances
+	for _, holding := range holdings {
+		if holding.Symbol == "HYPE" || holding.TokenAddress == constants.NATIVE_HYPE {
+			hypeBalance = holding.Balance
+		} else if holding.Symbol == "WHYPE" || holding.TokenAddress == constants.WHYPE_ADDRESS {
+			whypeBalance = holding.Balance
+		}
+	}
+
+	totalHypeValue := hypeBalance + whypeBalance // Combined HYPE liquidity
+
+	// Step 3: Strategy 1 - Swap largest non-HYPE holding (80% chance if available)
+	if largestHolding != nil && largestHolding.TokenAddress != constants.WHYPE_ADDRESS && rng.Float64() < 0.8 {
 		fromToken := largestHolding.TokenAddress
 		toToken := availableTokens[rng.Intn(len(availableTokens))]
 
@@ -425,22 +492,78 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 			toToken = availableTokens[rng.Intn(len(availableTokens))]
 		}
 
-		// Swap 10-90% of largest holding
-		swapPercent := 0.1 + rng.Float64()*0.8 // 10% to 90%
+		// Swap 50-90% of largest holding (more conservative)
+		swapPercent := constants.SWAP_PERCENTAGE_MIN + rng.Float64()*(constants.SWAP_PERCENTAGE_MAX-constants.SWAP_PERCENTAGE_MIN)
 		amount := largestHolding.Balance * swapPercent
+
+		log.Printf("💎 Swapping largest holding: %.6f %s → %s (USD value: $%.2f)", 
+			amount, largestHolding.Symbol, getTokenSymbol(toToken), largestHolding.ValueUSD*swapPercent)
 
 		return fromToken, toToken, amount, "largest_holding"
 	}
 
-	// Fallback: HYPE-based diversification swap
-	fromToken := constants.NATIVE_HYPE
-	toToken := availableTokens[rng.Intn(len(availableTokens))]
+	// Step 4: Strategy 2 - Diversify WHYPE but preserve gas fees  
+	if totalHypeValue > minHypeReserve {
+		// Calculate safe amount to swap (preserve gas reserve)
+		availableToSwap := totalHypeValue - minHypeReserve
+		
+		if availableToSwap > 0.001 { // Minimum viable swap
+			fromToken := constants.WHYPE_ADDRESS
+			toToken := availableTokens[rng.Intn(len(availableTokens))]
 
-	// Use 10-30% of HYPE balance for diversification
-	swapPercent := 0.1 + rng.Float64()*0.2            // 10% to 30%
-	amount := math.Max(botBalance*swapPercent, 0.001) // Minimum 0.001 HYPE
+			// Ensure we're not swapping WHYPE to itself
+			for toToken == constants.WHYPE_ADDRESS {
+				toToken = availableTokens[rng.Intn(len(availableTokens))]
+			}
 
-	return fromToken, toToken, amount, "random_diversification"
+			// Swap 20-60% of available WHYPE (after gas reserve)
+			swapPercent := 0.2 + rng.Float64()*0.4
+			amount := math.Min(availableToSwap*swapPercent, whypeBalance) // Don't exceed WHYPE balance
+			amount = math.Max(amount, 0.001) // Ensure minimum swap amount
+
+			log.Printf("💰 Diversifying WHYPE: %.6f WHYPE → %s (preserving %.6f HYPE for gas)", 
+				amount, getTokenSymbol(toToken), minHypeReserve)
+
+			return fromToken, toToken, amount, "whype_diversification"
+		}
+	}
+
+	// Step 5: Fallback - Emergency small swap if no other options
+	if whypeBalance > 0.002 { // Very small emergency swap
+		fromToken := constants.WHYPE_ADDRESS
+		toToken := availableTokens[rng.Intn(len(availableTokens))]
+		
+		// Ensure different tokens
+		for toToken == constants.WHYPE_ADDRESS {
+			toToken = availableTokens[rng.Intn(len(availableTokens))]
+		}
+
+		amount := 0.001 // Fixed small amount
+		
+		log.Printf("🆘 Emergency small swap: %.6f WHYPE → %s", amount, getTokenSymbol(toToken))
+		return fromToken, toToken, amount, "emergency_swap"
+	}
+
+	// Step 6: Last resort - no suitable swap found
+	log.Printf("⚠️ No suitable swap found - insufficient balance after gas reserve (HYPE: %.6f, min reserve: %.6f)", 
+		totalHypeValue, minHypeReserve)
+	
+	return constants.WHYPE_ADDRESS, availableTokens[0], 0.001, "no_suitable_swap"
+}
+
+// getTokenSymbol returns a readable symbol for token address
+func getTokenSymbol(tokenAddress string) string {
+	tokenSymbols := map[string]string{
+		"0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb": "USD₮0",
+		"0xf2E6a23B1aA09565FDb3a77AF7772709De3f4F95": "LILLY",
+		constants.WHYPE_ADDRESS:                        "WHYPE",
+		constants.NATIVE_HYPE:                          "HYPE",
+	}
+	
+	if symbol, exists := tokenSymbols[tokenAddress]; exists {
+		return symbol
+	}
+	return "UNKNOWN"
 }
 
 // executeSwapsWithTiming executes swap plans according to their scheduled times
@@ -564,39 +687,31 @@ func (s *BotSwapService) executeSwapPlan(ctx context.Context, plan *RandomSwapPl
 	log.Printf("🔄 Executing swap: Bot %s, %.6f %s → %s (%s)",
 		plan.BotWalletID, plan.Amount, plan.FromToken, plan.ToToken, plan.SwapReason)
 
-	// Determine if this needs wrapping (HYPE → token)
-	needsWrap := plan.FromToken == constants.NATIVE_HYPE && plan.ToToken != constants.WHYPE_ADDRESS
+	// Auto-convert HYPE to WHYPE to avoid wrapping issues
+	fromToken := plan.FromToken
+	if plan.FromToken == constants.NATIVE_HYPE {
+		fromToken = constants.WHYPE_ADDRESS
+		log.Printf("🔄 Auto-converting HYPE to WHYPE for swap to avoid wrapping issues")
+	}
 
-	var swapRequest dtos.SwapRequest
-	if needsWrap {
-		// Two-step process: HYPE → WHYPE → target token
-		swapRequest = dtos.SwapRequest{
-			FromToken:   plan.FromToken,
-			ToToken:     plan.ToToken,
-			Amount:      plan.Amount,
-			WalletID:    plan.BotWalletID,
-			ExecuteSwap: true,
-			AutoWrap:    true, // Enable auto-wrap
-		}
-	} else {
-		// Direct swap or WHYPE-based swap
-		swapRequest = dtos.SwapRequest{
-			FromToken:   plan.FromToken,
-			ToToken:     plan.ToToken,
-			Amount:      plan.Amount,
-			WalletID:    plan.BotWalletID,
-			ExecuteSwap: true,
-		}
+	// Create swap request (no more auto-wrap logic needed)
+	swapRequest := dtos.SwapRequest{
+		FromToken:   fromToken,
+		ToToken:     plan.ToToken,
+		Amount:      plan.Amount,
+		WalletID:    plan.BotWalletID,
+		ExecuteSwap: true,
+		// AutoWrap is false since we're using WHYPE directly
 	}
 
 	// Execute the swap using existing service
 	response, err := s.tradingBotService.UnifiedSwap(ctx, swapRequest)
 
 	result := &SwapResult{
-		FromToken: plan.FromToken,
+		FromToken: fromToken, // Use the actual token being swapped (WHYPE if converted)
 		ToToken:   plan.ToToken,
 		// Ensure we store token symbols for UI display
-		FromTokenSymbol: s.getTokenSymbol(plan.FromToken),
+		FromTokenSymbol: s.getTokenSymbol(fromToken),
 		ToTokenSymbol:   s.getTokenSymbol(plan.ToToken),
 	}
 

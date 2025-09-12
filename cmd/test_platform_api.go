@@ -64,8 +64,11 @@ type PlatformAPIResponse struct {
 }
 
 func getPlatformQuote(inputToken, outputToken, amount string, slippage int) (*PlatformAPIResponse, error) {
-	apiURL := fmt.Sprintf("https://liqd.ag/api/swap/quote?inputToken=%s&outputToken=%s&amount=%s&slippage=%d&multiHop=true",
-		inputToken, outputToken, amount, slippage)
+	// Add fee collection parameters for Purro platform revenue
+	apiURL := fmt.Sprintf("https://liqd.ag/api/swap/quote?inputToken=%s&outputToken=%s&amount=%s&slippage=%d&multiHop=true&feeRecipient=%s&partnerCode=%s&feeBps=50",
+		inputToken, outputToken, amount, slippage, 
+		"0x490BF4E4425092382612aE7f88D5D98b5029C1aF", // FEE_RECIPIENT
+		"PURRO") // LIQUIDSWAP_PARTNER_CODE
 	
 	fmt.Printf("📞 Platform API URL: %s\n", apiURL)
 	

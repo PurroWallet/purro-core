@@ -244,6 +244,33 @@ type SwapRouteResponse struct {
 	Error              string            `json:"error,omitempty"`
 }
 
+// Platform API Response Types (Working Implementation)
+// Based on successful test: 0x3183e0529b7959f71c9969f8f18a87f7653784e939e15b8027336909ef9d97a7
+type PlatformQuoteResponse struct {
+	Success               bool   `json:"success"`
+	IsAmountOut           bool   `json:"isAmountOut"`
+	InputToken            string `json:"inputToken"`
+	OutputToken           string `json:"outputToken"`
+	TotalAmountIn         string `json:"totalAmountIn"`
+	EstimatedTotalOutput  string `json:"estimatedTotalOutput"`
+	AmountIn              string `json:"amountIn"`
+	AmountOut             string `json:"amountOut"`
+	AveragePriceImpact    string `json:"averagePriceImpact"`
+	Execution             PlatformExecution `json:"execution"`
+}
+
+type PlatformExecution struct {
+	To       string                 `json:"to"`
+	CallData string                 `json:"calldata"`
+	Details  PlatformExecutionDetails `json:"details"`
+}
+
+type PlatformExecutionDetails struct {
+	AmountIn     string `json:"amountIn"`
+	AmountOut    string `json:"amountOut"`
+	MinAmountOut string `json:"minAmountOut"`
+}
+
 // Token represents a token in the LiquidSwap API
 type Token struct {
 	Symbol    string `json:"symbol"`
@@ -268,55 +295,120 @@ type Route struct {
 	PoolFee     int    `json:"poolFee"`
 }
 
-// GetSwapRoute gets a route for a token swap from LiquidSwap V2 API
+// GetSwapRoute gets a route for a token swap using LiquidSwap Platform API (UPDATED TO WORKING VERSION)
+// Replaced buggy v2/route with working Platform API
+// Based on successful test: 0x3183e0529b7959f71c9969f8f18a87f7653784e939e15b8027336909ef9d97a7
 func (s *LiquidSwapService) GetSwapRoute(ctx context.Context, fromToken, toToken string, amount *big.Int, takerAddress string) (*SwapRouteResponse, error) {
-	// Prepare URL parameters
+	// Convert Wei amount to human-readable format
+	amountFloat := new(big.Float).SetInt(amount)
+	// Assume 18 decimals for most tokens
+	amountFloat.Quo(amountFloat, new(big.Float).SetFloat64(1e18))
+	humanAmount, _ := amountFloat.Float64()
+
+	// Use Platform API with higher slippage for better success rate
+	platformResp, err := s.GetPlatformQuote(ctx, fromToken, toToken, humanAmount, 15) // 15% slippage
+	if err != nil {
+		return nil, fmt.Errorf("platform API failed: %w", err)
+	}
+
+	// Convert Platform API response to existing SwapRouteResponse format
+	// This maintains backward compatibility
+	routeResp := &SwapRouteResponse{
+		Success: platformResp.Success,
+		Tokens: struct {
+			TokenIn       TokenInfo   `json:"tokenIn"`
+			TokenOut      TokenInfo   `json:"tokenOut"`
+			Intermediates []TokenInfo `json:"intermediates,omitempty"`
+		}{
+			TokenIn: TokenInfo{
+				Address: platformResp.InputToken,
+				Symbol:  "TOKEN_IN",
+			},
+			TokenOut: TokenInfo{
+				Address: platformResp.OutputToken, 
+				Symbol:  "TOKEN_OUT",
+			},
+		},
+		AmountIn:           platformResp.AmountIn,
+		AmountOut:          platformResp.AmountOut,
+		AveragePriceImpact: platformResp.AveragePriceImpact,
+		Execution: &ExecutionDetails{
+			To:       platformResp.Execution.To,
+			Calldata: platformResp.Execution.CallData,
+			Details: struct {
+				Path         []string `json:"path"`
+				AmountIn     string   `json:"amountIn"`
+				AmountOut    string   `json:"amountOut"`
+				MinAmountOut string   `json:"minAmountOut"`
+				FeeBips      *int     `json:"feeBips,omitempty"`
+				FeeRecipient *string  `json:"feeRecipient,omitempty"`
+			}{
+				Path:         []string{platformResp.InputToken, platformResp.OutputToken},
+				AmountIn:     platformResp.Execution.Details.AmountIn,
+				AmountOut:    platformResp.Execution.Details.AmountOut,
+				MinAmountOut: platformResp.Execution.Details.MinAmountOut,
+			},
+		},
+	}
+
+	log.Printf("🔄 Converted Platform API response - Price Impact: %s", platformResp.AveragePriceImpact)
+
+	return routeResp, nil
+}
+
+// GetPlatformQuote gets quote from LiquidSwap Platform API (WORKING VERSION)
+// Based on successful test: 0x3183e0529b7959f71c9969f8f18a87f7653784e939e15b8027336909ef9d97a7
+func (s *LiquidSwapService) GetPlatformQuote(ctx context.Context, inputToken, outputToken string, amount float64, slippage int) (*PlatformQuoteResponse, error) {
+	// Build Platform API URL (NOT v2/route - that's buggy!)
 	params := url.Values{}
-	params.Add("tokenIn", fromToken)
-	params.Add("tokenOut", toToken)
-	params.Add("amountIn", amount.String())
-	params.Add("slippage", "2.0") // 2.0% slippage for testing
+	params.Add("inputToken", inputToken)
+	params.Add("outputToken", outputToken)
+	params.Add("amount", fmt.Sprintf("%.6f", amount)) // Human-readable format
+	params.Add("slippage", strconv.Itoa(slippage))
+	params.Add("multiHop", "true")
+	
+	// Add fee collection parameters for Purro platform revenue
+	params.Add("feeRecipient", constants.FEE_RECIPIENT)
+	params.Add("partnerCode", constants.LIQUIDSWAP_PARTNER_CODE)
+	params.Add("feeBps", "50") // 0.5% fee (50 basis points)
 
-	if takerAddress != "" {
-		params.Add("takerAddress", takerAddress)
-	}
+	// Use Platform API URL (proven working)
+	reqURL := fmt.Sprintf("https://liqd.ag/api/swap/quote?%s", params.Encode())
+	
+	log.Printf("📞 Platform API URL: %s", reqURL)
 
-	if constants.FEE_RECIPIENT != "" {
-		params.Add("feeRecipient", constants.FEE_RECIPIENT)
-		params.Add("feeBips", "5") // 0.05% fee
-	}
-
-	if s.partnerCode != "" {
-		params.Add("partnerCode", s.partnerCode)
-	}
-
-	// Create request URL
-	reqURL := fmt.Sprintf("%s/v2/route?%s", s.baseURL, params.Encode())
-
-	// Create request
+	// Create request with timeout
 	httpReq, err := http.NewRequestWithContext(ctx, "GET", reqURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, fmt.Errorf("failed to create platform request: %w", err)
 	}
 
 	// Send request
 	resp, err := s.httpClient.Do(httpReq)
 	if err != nil {
-		return nil, fmt.Errorf("failed to send request: %w", err)
+		return nil, fmt.Errorf("failed to send platform request: %w", err)
 	}
 	defer resp.Body.Close()
 
-	// Parse response
-	var routeResp SwapRouteResponse
-	if err := json.NewDecoder(resp.Body).Decode(&routeResp); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	// Check HTTP status
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("platform API error: status %d", resp.StatusCode)
 	}
 
-	if !routeResp.Success {
-		return nil, fmt.Errorf("LiquidSwap API error: %s", routeResp.Error)
+	// Parse Platform API response
+	var platformResp PlatformQuoteResponse
+	if err := json.NewDecoder(resp.Body).Decode(&platformResp); err != nil {
+		return nil, fmt.Errorf("failed to parse platform response: %w", err)
 	}
 
-	return &routeResp, nil
+	if !platformResp.Success {
+		return nil, fmt.Errorf("platform API returned success=false")
+	}
+
+	log.Printf("✅ Platform Quote - Price Impact: %s, Output: %s", 
+		platformResp.AveragePriceImpact, platformResp.AmountOut)
+
+	return &platformResp, nil
 }
 
 // ExecuteSwapTransaction executes a swap transaction using transaction data from frontend
