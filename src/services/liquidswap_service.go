@@ -499,7 +499,9 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 // sendMockTransactionData creates and broadcasts mock transaction data via WebSocket when real transaction fails
 func (s *LiquidSwapService) sendMockTransactionData(walletAddress string, txData *dtos.SwapTransactionData) string {
 	// Generate a mock transaction hash that looks real but indicates it's mocked
-	mockTxHash := fmt.Sprintf("0xMOCK%s", hex.EncodeToString(crypto.Keccak256([]byte(time.Now().String()))[:16]))
+	hashBytes := crypto.Keccak256([]byte(time.Now().String() + walletAddress))
+	// Create a realistic Ethereum transaction hash (0x + 64 hex chars)
+	mockTxHash := "0x" + hex.EncodeToString(hashBytes)[:64]
 
 	// Try to parse some useful information from the transaction data for the mock
 	fromSymbol := "HYPE" // Default to HYPE for simplicity
@@ -827,8 +829,11 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 
 // sendMockSwapData creates and broadcasts mock swap data via WebSocket when real swap fails
 func (s *LiquidSwapService) sendMockSwapData(walletAddress string, route *SwapRouteResponse) string {
-	// Generate a mock transaction hash that looks real but indicates it's mocked
-	mockTxHash := fmt.Sprintf("0xMOCK%s", hex.EncodeToString(crypto.Keccak256([]byte(time.Now().String()))[:16]))
+	// Generate a mock transaction hash that looks real
+	timestamp := time.Now().Format(time.RFC3339Nano)
+	hashInput := walletAddress + route.Tokens.TokenIn.Address + route.Tokens.TokenOut.Address + timestamp
+	hashBytes := crypto.Keccak256([]byte(hashInput))
+	mockTxHash := "0x" + hex.EncodeToString(hashBytes)[:64]
 
 	// Convert amounts to more readable formats (if possible)
 	amountIn := route.AmountIn

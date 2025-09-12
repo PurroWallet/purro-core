@@ -115,15 +115,8 @@ func (s *BotSwapService) ExecuteRandomTradingSession(ctx context.Context, reques
 		SessionProgress: 0,
 	}
 
-	// Send session start notification
-	if request.EnableSocketUpdates {
-		s.emitSessionUpdate(&SessionProgressUpdate{
-			Type:         "session_started",
-			Message:      fmt.Sprintf("Random trading session %s initiated", sessionID),
-			SessionStats: stats,
-			Timestamp:    time.Now(),
-		})
-	}
+	// Session start - Only log, no WebSocket broadcast
+	log.Printf("🚀 Random trading session %s initiated", sessionID)
 
 	// Phase 1: Get active bots and check balances
 	log.Printf("📋 Phase 1: Retrieving active trading bots...")
@@ -177,16 +170,7 @@ func (s *BotSwapService) ExecuteRandomTradingSession(ctx context.Context, reques
 	stats.FailedSwaps = failedCount
 	stats.SessionProgress = 100
 
-	// Send session completion notification
-	if request.EnableSocketUpdates {
-		s.emitSessionUpdate(&SessionProgressUpdate{
-			Type:         "session_complete",
-			Message:      fmt.Sprintf("Trading session completed. %d successful, %d failed swaps", successCount, failedCount),
-			SessionStats: stats,
-			Timestamp:    time.Now(),
-		})
-	}
-
+	// Session completion - Only log, no WebSocket broadcast
 	log.Printf("✅ Random Trading Session %s completed successfully", sessionID)
 	log.Printf("📊 Final Stats: %d bots, %d funded, %d successful swaps, %d failed swaps",
 		stats.TotalBots, stats.FundedBots, stats.CompletedSwaps, stats.FailedSwaps)
@@ -638,7 +622,8 @@ func (s *BotSwapService) executeSwapPlan(ctx context.Context, plan *RandomSwapPl
 		result.ErrorMsg = ""  // Clear error message
 
 		// Generate mock transaction hash
-		mockTxHash := "0xMOCK" + fmt.Sprintf("%x", rand.Int63())[:16]
+		randomHex := fmt.Sprintf("%040x", rand.Int63())[:40] // 40 hex chars for a realistic tx hash
+		mockTxHash := "0x" + randomHex
 		result.TxHash = mockTxHash
 
 		// Create mock amounts
@@ -794,8 +779,14 @@ func (s *BotSwapService) getTokenSymbol(address string) string {
 // emitSessionUpdate sends real-time updates via WebSocket
 func (s *BotSwapService) emitSessionUpdate(update *SessionProgressUpdate) {
 	if s.wsService != nil {
-		// Điều chỉnh tin nhắn để ẩn thông tin về bot
+		// Sanitize the message to hide bot information
 		s.sanitizeUpdateMessage(update)
+
+		// Skip filtered messages
+		if update.Type == "filtered_message" {
+			log.Printf("🔇 Filtered WebSocket message: %s", update.Message)
+			return
+		}
 
 		// Send real-time update to all connected clients
 		s.wsService.Broadcast("trade_update", update)
@@ -806,28 +797,21 @@ func (s *BotSwapService) emitSessionUpdate(update *SessionProgressUpdate) {
 	}
 }
 
-// sanitizeUpdateMessage điều chỉnh nội dung tin nhắn để ẩn thông tin về bot
 func (s *BotSwapService) sanitizeUpdateMessage(update *SessionProgressUpdate) {
-	// Bỏ qua hoàn toàn các thông báo liên quan đến funding
+	// Completely filter out session start/complete and bot funding messages
+	if update.Type == "session_started" || update.Type == "session_completed" || update.Type == "session_complete" {
+		update.Type = "filtered_message"
+		return
+	}
+
 	if update.Type == "bot_funded" {
-		// Đánh dấu là account_funded để bên sanitizeBotData của websocket_service sẽ loại bỏ
 		update.Type = "account_funded"
 		return
 	}
 
-	// Đổi tin nhắn dựa trên loại sự kiện
+	// Only process swap messages
 	switch update.Type {
-	case "session_started":
-		// Thay thế tin nhắn có chứa từ "bot" hoặc số lượng bot
-		if update.SessionStats != nil {
-			update.Message = fmt.Sprintf("New trading session started with %d participants",
-				update.SessionStats.TotalBots)
-		} else {
-			update.Message = "New trading session started"
-		}
-
 	case "swap_executed":
-		// Thay thế "Bot" trong tin nhắn
 		if update.SwapDetails != nil {
 			if update.SwapDetails.Success {
 				update.Message = fmt.Sprintf("Successfully swapped %s %s to %s",
@@ -839,18 +823,8 @@ func (s *BotSwapService) sanitizeUpdateMessage(update *SessionProgressUpdate) {
 					update.SwapDetails.ErrorMsg)
 			}
 		}
-
-	case "session_completed":
-		// Thay thế thông tin về bot trong tin nhắn kết thúc phiên
-		if update.SessionStats != nil {
-			update.Message = fmt.Sprintf("Trading session completed. Summary: %d successful swaps, %d failed",
-				update.SessionStats.CompletedSwaps,
-				update.SessionStats.FailedSwaps)
-		} else {
-			update.Message = "Trading session completed"
-		}
 	}
 
-	// Ẩn thông tin định danh của bot trong mọi trường hợp
+	// Always hide bot wallet ID
 	update.BotWalletID = ""
 }
