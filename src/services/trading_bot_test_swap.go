@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"fmt"
+	"log"
 	"math/big"
+	"strings"
 
 	"github.com/purro-wallet/purro-core/src/constants"
 	"github.com/purro-wallet/purro-core/src/dtos"
@@ -21,21 +23,18 @@ func (s *TradingBotService) TestSwap(ctx context.Context, request dtos.TestSwapR
 		FeeBips:      5, // 0.05% fee
 	}
 
-	// Get wallet to use for the swap
-	var walletAddress string
+	// Validate wallet exists if specified
 	if request.WalletID != "" {
 		// Use specified wallet
 		var wallet models.TradingWallet
 		if err := s.db.Where("id = ?", request.WalletID).First(&wallet).Error; err != nil {
 			return response, fmt.Errorf("wallet not found: %w", err)
 		}
-		walletAddress = wallet.Address
 	} else {
 		// Use root wallet address
 		if s.rootWallet == nil {
 			return response, fmt.Errorf("root wallet is not initialized")
 		}
-		walletAddress = s.rootWallet.Address
 	}
 
 	// Check if this is a wrap scenario (native HYPE to WHYPE) early
@@ -76,38 +75,10 @@ func (s *TradingBotService) TestSwap(ctx context.Context, request dtos.TestSwapR
 		return response, nil
 	}
 
-	// Get route from LiquidSwap V2 API for non-wrap scenarios
-	route, err := s.liquidSwapSvc.GetSwapRoute(ctx, request.FromToken, request.ToToken, amountInWei, walletAddress)
-	if err != nil {
-		// Special case for WHYPE to Token swap
-		if request.FromToken == constants.WHYPE_ADDRESS {
-			response.Message = fmt.Sprintf("Error getting route for WHYPE to token swap: %v. Make sure WHYPE is approved for the router contract.", err)
-		} else {
-			response.Message = fmt.Sprintf("Failed to get swap route: %v", err)
-		}
-		return response, nil
-	}
+	// Use Platform API instead of broken v2/route API (same as successful test script)
+	log.Printf("🔄 Using Platform API for swap quote and execution")
 
-	// Populate response with route details
-	response.Success = true
-	response.FromAmount = route.AmountIn
-	response.ToAmount = route.AmountOut
-
-	// Extract additional details if available
-	if route.Execution != nil {
-		response.AggregatorAddress = route.Execution.To
-
-		// Get fee details from execution.details
-		if route.Execution.Details.FeeBips != nil {
-			response.FeeBips = *route.Execution.Details.FeeBips
-		}
-
-		if route.Execution.Details.FeeRecipient != nil {
-			response.FeeRecipient = *route.Execution.Details.FeeRecipient
-		}
-	}
-
-	// If executeSwap is true, execute the swap
+	// If executeSwap is true, execute the swap using Platform API
 	if request.ExecuteSwap {
 		// Get wallet private key
 		var privateKey string
@@ -129,16 +100,17 @@ func (s *TradingBotService) TestSwap(ctx context.Context, request dtos.TestSwapR
 				return response, nil
 			}
 
-			// Execute swap
-			txHash, err := s.liquidSwapSvc.ExecuteSwap(ctx, route, &wallet, privateKey)
+			// Execute swap using Platform API (same approach as working test script)
+			slippage := 1 // Default slippage
+			platformResponse, err := s.liquidSwapSvc.ExecuteSwapFromPlatformQuote(ctx, request.FromToken, request.ToToken, request.Amount, slippage, &wallet, privateKey)
 			if err != nil {
 				response.Success = false
-				response.Message = fmt.Sprintf("Failed to execute swap: %v", err)
+				response.Message = fmt.Sprintf("Failed to execute Platform API swap: %v", err)
 				return response, nil
 			}
 
-			response.TxHash = txHash
-			response.Message = "Swap transaction successfully submitted to blockchain. Check explorer for confirmation."
+			// Return the Platform API response directly
+			return platformResponse, nil
 		} else {
 			// Use root wallet
 			if s.rootWallet == nil {
@@ -154,25 +126,41 @@ func (s *TradingBotService) TestSwap(ctx context.Context, request dtos.TestSwapR
 				return response, nil
 			}
 
-			// Convert root wallet to trading wallet format for the ExecuteSwap method
+			// Convert root wallet to trading wallet format
 			tradingWallet := &models.TradingWallet{
 				Address: s.rootWallet.Address,
 				Balance: s.rootWallet.Balance,
 			}
 
-			// Execute swap
-			txHash, err := s.liquidSwapSvc.ExecuteSwap(ctx, route, tradingWallet, privateKey)
+			// Execute swap using Platform API (same approach as working test script)
+			slippage := 1 // Default slippage
+			platformResponse, err := s.liquidSwapSvc.ExecuteSwapFromPlatformQuote(ctx, request.FromToken, request.ToToken, request.Amount, slippage, tradingWallet, privateKey)
 			if err != nil {
 				response.Success = false
-				response.Message = fmt.Sprintf("Failed to execute swap: %v", err)
+				response.Message = fmt.Sprintf("Failed to execute Platform API swap: %v", err)
 				return response, nil
 			}
 
-			response.TxHash = txHash
-			response.Message = "Swap transaction successfully submitted to blockchain. Check explorer for confirmation."
+			// Return the Platform API response directly
+			return platformResponse, nil
 		}
 	} else {
-		response.Message = "Swap route retrieved successfully (swap not executed)"
+		// Get quote only using Platform API
+		slippage := 1 // Default slippage
+		quote, err := s.liquidSwapSvc.GetPlatformQuote(ctx, request.FromToken, request.ToToken, request.Amount, slippage)
+		if err != nil {
+			response.Message = fmt.Sprintf("Failed to get platform quote: %v", err)
+			return response, nil
+		}
+
+		// Populate response with Platform API quote details
+		response.Success = true
+		response.FromAmount = quote.AmountIn
+		response.ToAmount = quote.AmountOut
+		response.AggregatorAddress = quote.Execution.To
+		response.Message = fmt.Sprintf("Platform API quote - Price Impact: %s", quote.AveragePriceImpact)
+		response.FeeRecipient = constants.FEE_RECIPIENT
+		response.FeeBips = 50 // From Platform API
 	}
 
 	return response, nil
@@ -304,8 +292,15 @@ func (s *TradingBotService) ExecuteSwapTransaction(ctx context.Context, txData d
 	return response, nil
 }
 
-// UnifiedSwap performs automatic wrap + swap for any token pair including native HYPE
+// UnifiedSwap performs automatic wrap + swap for any token pair including native HYPE with comprehensive validation and logging
 func (s *TradingBotService) UnifiedSwap(ctx context.Context, request dtos.SwapRequest) (*dtos.TestSwapResponse, error) {
+	log.Printf("🔄 UnifiedSwap called:")
+	log.Printf("   From: %s", request.FromToken)
+	log.Printf("   To: %s", request.ToToken) 
+	log.Printf("   Amount: %.6f", request.Amount)
+	log.Printf("   WalletID: %s", request.WalletID)
+	log.Printf("   Execute: %t", request.ExecuteSwap)
+	log.Printf("   AutoWrap: %t", request.AutoWrap)
 	response := &dtos.TestSwapResponse{
 		Success:      false,
 		FromToken:    request.FromToken,
@@ -315,8 +310,20 @@ func (s *TradingBotService) UnifiedSwap(ctx context.Context, request dtos.SwapRe
 		Message:      "Swap failed",
 	}
 
+	// Pre-swap validation
+	if err := s.validateSwapRequest(ctx, &request); err != nil {
+		response.Message = fmt.Sprintf("Validation failed: %v", err)
+		return response, nil
+	}
+
 	// Check if direct transaction execution is requested via transaction data
 	if request.TransactionData != nil && request.ExecuteSwap {
+		// Additional validation for transaction data
+		if err := s.validateTransactionData(request.TransactionData); err != nil {
+			response.Message = fmt.Sprintf("Transaction data validation failed: %v", err)
+			return response, nil
+		}
+
 		// Execute direct transaction using transaction data
 		txResponse, err := s.executeDirectTransaction(ctx, request.TransactionData, request.WalletID)
 		if err != nil {
@@ -439,6 +446,208 @@ func (s *TradingBotService) UnifiedSwap(ctx context.Context, request dtos.SwapRe
 	// Should never reach here
 	response.Message = "Unknown swap scenario"
 	return response, nil
+}
+
+// validateSwapRequest performs comprehensive validation of swap request parameters
+func (s *TradingBotService) validateSwapRequest(ctx context.Context, request *dtos.SwapRequest) error {
+	// Basic parameter validation
+	if request.FromToken == "" {
+		return fmt.Errorf("fromToken is required")
+	}
+	if request.ToToken == "" {
+		return fmt.Errorf("toToken is required")
+	}
+	if request.Amount <= 0 {
+		return fmt.Errorf("amount must be positive, got: %.6f", request.Amount)
+	}
+
+	// Prevent self-swaps
+	if request.FromToken == request.ToToken {
+		return fmt.Errorf("cannot swap token to itself")
+	}
+
+	// Validate minimum swap amount to prevent dust transactions
+	const minSwapAmount = 0.001
+	if request.Amount < minSwapAmount {
+		return fmt.Errorf("swap amount too small: %.6f (minimum: %.6f)", request.Amount, minSwapAmount)
+	}
+
+	// Validate token addresses format
+	if !s.isValidTokenAddress(request.FromToken) {
+		return fmt.Errorf("invalid fromToken address format: %s", request.FromToken)
+	}
+	if !s.isValidTokenAddress(request.ToToken) {
+		return fmt.Errorf("invalid toToken address format: %s", request.ToToken)
+	}
+
+	// Wallet validation (if specified)
+	if request.WalletID != "" {
+		if err := s.validateWalletExists(ctx, request.WalletID); err != nil {
+			return fmt.Errorf("wallet validation failed: %w", err)
+		}
+
+		// Check wallet balance if executing swap
+		if request.ExecuteSwap {
+			if err := s.validateWalletBalance(ctx, request); err != nil {
+				return fmt.Errorf("wallet balance validation failed: %w", err)
+			}
+		}
+	} else if request.ExecuteSwap {
+		// If no walletID specified but execution requested, validate root wallet
+		if s.rootWallet == nil {
+			return fmt.Errorf("no wallet specified and root wallet not initialized")
+		}
+	}
+
+	return nil
+}
+
+// validateTransactionData validates transaction data for direct execution
+func (s *TradingBotService) validateTransactionData(txData *dtos.SwapTransactionData) error {
+	if txData == nil {
+		return fmt.Errorf("transaction data is nil")
+	}
+	if txData.To == "" {
+		return fmt.Errorf("transaction 'to' address is required")
+	}
+	if txData.Data == "" {
+		return fmt.Errorf("transaction data/calldata is required")
+	}
+	
+	// Validate address format
+	if !s.isValidTokenAddress(txData.To) {
+		return fmt.Errorf("invalid 'to' address format: %s", txData.To)
+	}
+	
+	// Basic calldata validation
+	if len(txData.Data) < 10 { // At least 0x + 4 bytes method selector
+		return fmt.Errorf("transaction data too short: %s", txData.Data)
+	}
+	
+	return nil
+}
+
+// isValidTokenAddress checks if the given address is a valid Ethereum address format
+func (s *TradingBotService) isValidTokenAddress(address string) bool {
+	// Allow native token representations
+	nativeTokenVariants := []string{
+		constants.NATIVE_HYPE,
+		"0x0000000000000000000000000000000000000000",
+		"Native HYPE",
+		"HYPE",
+		"native",
+	}
+	
+	for _, variant := range nativeTokenVariants {
+		if address == variant {
+			return true
+		}
+	}
+	
+	// Allow WHYPE address
+	if address == constants.WHYPE_ADDRESS {
+		return true
+	}
+	
+	// Check standard Ethereum address format: 0x followed by 40 hex characters
+	if len(address) != 42 {
+		return false
+	}
+	if !strings.HasPrefix(address, "0x") {
+		return false
+	}
+	
+	// Check if remaining characters are valid hex
+	for _, char := range address[2:] {
+		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f') || (char >= 'A' && char <= 'F')) {
+			return false
+		}
+	}
+	
+	return true
+}
+
+// validateWalletExists checks if the specified wallet exists in the database
+func (s *TradingBotService) validateWalletExists(ctx context.Context, walletID string) error {
+	var wallet models.TradingWallet
+	if err := s.db.Where("id = ?", walletID).First(&wallet).Error; err != nil {
+		return fmt.Errorf("wallet not found: %s", walletID)
+	}
+	return nil
+}
+
+// validateWalletBalance checks if wallet has sufficient balance for the swap with improved gas fee management
+func (s *TradingBotService) validateWalletBalance(ctx context.Context, request *dtos.SwapRequest) error {
+	var wallet models.TradingWallet
+	
+	if request.WalletID != "" {
+		if err := s.db.Where("id = ?", request.WalletID).First(&wallet).Error; err != nil {
+			return fmt.Errorf("failed to get wallet: %w", err)
+		}
+	} else if s.rootWallet != nil {
+		wallet.Balance = s.rootWallet.Balance
+		wallet.Address = s.rootWallet.Address
+	} else {
+		return fmt.Errorf("no wallet available for balance check")
+	}
+	
+	log.Printf("💰 Balance Validation for Wallet %s:", wallet.Address[:8]+"...")
+	log.Printf("   Current balance: %.6f HYPE", wallet.Balance)
+	log.Printf("   From token: %s", request.FromToken)
+	log.Printf("   Requested amount: %.6f", request.Amount)
+	
+	// Enhanced gas fee calculation based on operation type
+	var gasReserve float64
+	
+	// Check if this involves native HYPE or requires token approval
+	isNativeHypeSwap := request.FromToken == constants.NATIVE_HYPE || request.FromToken == "Native HYPE"
+	isERC20Swap := !isNativeHypeSwap && request.FromToken != constants.WHYPE_ADDRESS
+	
+	if isNativeHypeSwap {
+		// Native HYPE swaps only need gas for the swap transaction
+		gasReserve = 0.002 // ~$0.24 at $0.12 per HYPE, sufficient for 1 transaction
+	} else if isERC20Swap {
+		// ERC20 swaps may need gas for approval + swap
+		gasReserve = 0.004 // ~$0.48, sufficient for approval + swap
+	} else {
+		// WHYPE swaps (already wrapped, typically no approval needed)
+		gasReserve = 0.002
+	}
+	
+	log.Printf("   Gas reserve: %.6f HYPE (for %s)", gasReserve, getSwapType(isNativeHypeSwap, isERC20Swap))
+	
+	// Check if wallet has minimum gas reserve
+	if wallet.Balance < gasReserve {
+		return fmt.Errorf("insufficient balance for gas fees: have %.6f HYPE, need %.6f HYPE minimum", 
+			wallet.Balance, gasReserve)
+	}
+	
+	// For native HYPE swaps, deduct from native balance
+	if isNativeHypeSwap {
+		availableBalance := wallet.Balance - gasReserve
+		log.Printf("   Available for swap: %.6f HYPE (after gas reserve)", availableBalance)
+		
+		if availableBalance < request.Amount {
+			return fmt.Errorf("insufficient HYPE balance: need %.6f, have %.6f available (%.6f reserved for gas)",
+				request.Amount, availableBalance, gasReserve)
+		}
+	}
+	
+	// For ERC20 tokens, we only check native HYPE for gas
+	// TODO: Add actual token balance checking via blockchain calls
+	log.Printf("✅ Balance validation passed")
+	
+	return nil
+}
+
+// getSwapType returns a description of the swap type for logging
+func getSwapType(isNative, isERC20 bool) string {
+	if isNative {
+		return "native HYPE swap"
+	} else if isERC20 {
+		return "ERC20 token swap (may need approval)"
+	}
+	return "WHYPE swap"
 }
 
 // executeDirectTransaction executes a transaction with the provided transaction data

@@ -226,24 +226,6 @@ func (s *WebSocketService) BroadcastFundTransfer(transfer *models.FundTransfer) 
 		transfer.FromAddress, transfer.ToAddress, transfer.Amount)
 }
 
-// BroadcastLeaderboardUpdate broadcasts leaderboard updates
-func (s *WebSocketService) BroadcastLeaderboardUpdate(leaderboard interface{}) {
-	// Only log without sending leaderboard update event
-	log.Printf("🔇 Leaderboard update event suppressed")
-}
-
-// BroadcastWalletBalanceChanged broadcasts when wallet balances change
-func (s *WebSocketService) BroadcastWalletBalanceChanged(wallet *models.TradingWallet) {
-	// Only log without sending wallet balance changed event
-	log.Printf("🔇 Wallet balance update event suppressed for wallet: %s", wallet.Address)
-}
-
-// BroadcastTradingOverview broadcasts general trading statistics
-func (s *WebSocketService) BroadcastTradingOverview(stats map[string]interface{}) {
-	// Only log without sending trading overview event
-	log.Printf("🔇 Trading overview event suppressed")
-}
-
 // BroadcastSystemStatus broadcasts system status updates
 func (s *WebSocketService) BroadcastSystemStatus(status map[string]interface{}) {
 	// Only log without sending system status event

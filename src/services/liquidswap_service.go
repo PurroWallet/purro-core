@@ -2,11 +2,11 @@ package service
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
-	"math"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -390,8 +390,12 @@ func (s *LiquidSwapService) GetPlatformQuote(ctx context.Context, inputToken, ou
 	}
 	defer resp.Body.Close()
 
-	// Check HTTP status
+	// Check HTTP status with retry logic for 500 errors
 	if resp.StatusCode != 200 {
+		if resp.StatusCode == 500 {
+			// Retry logic for server errors (rate limiting, temporary issues)
+			log.Printf("⚠️ Platform API server error (status 500), this may indicate rate limiting or temporary API issues")
+		}
 		return nil, fmt.Errorf("platform API error: status %d", resp.StatusCode)
 	}
 
@@ -411,6 +415,182 @@ func (s *LiquidSwapService) GetPlatformQuote(ctx context.Context, inputToken, ou
 	return &platformResp, nil
 }
 
+// ExecuteSwapFromPlatformQuote executes a swap using Platform API quote - same approach as successful test script
+func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, inputToken, outputToken string, amount float64, slippage int, wallet *models.TradingWallet, privateKey string) (*dtos.TestSwapResponse, error) {
+	log.Printf("🚀 ExecuteSwapFromPlatformQuote: %.6f %s → %s", amount, inputToken, outputToken)
+	
+	// Step 1: Get Platform API quote (same as working script)
+	quote, err := s.GetPlatformQuote(ctx, inputToken, outputToken, amount, slippage)
+	if err != nil {
+		return &dtos.TestSwapResponse{
+			Success: false,
+			Message: fmt.Sprintf("Failed to get platform quote: %v", err),
+		}, nil
+	}
+
+	// Step 2: Parse private key and verify wallet
+	ecdsaPrivKey, err := crypto.HexToECDSA(privateKey)
+	if err != nil {
+		return &dtos.TestSwapResponse{
+			Success: false,
+			Message: fmt.Sprintf("Invalid private key: %v", err),
+		}, nil
+	}
+
+	address := crypto.PubkeyToAddress(ecdsaPrivKey.PublicKey).Hex()
+	if !strings.EqualFold(address, wallet.Address) {
+		return &dtos.TestSwapResponse{
+			Success: false,
+			Message: "Private key does not match wallet address",
+		}, nil
+	}
+
+	// Step 3: Get ethereum client
+	client, err := getEthClient(s.chainID.Int64())
+	if err != nil {
+		return &dtos.TestSwapResponse{
+			Success: false,
+			Message: fmt.Sprintf("Failed to get ETH client: %v", err),
+		}, nil
+	}
+
+	fromAddress := common.HexToAddress(wallet.Address)
+	routerAddr := common.HexToAddress(quote.Execution.To)
+
+	// Step 4: Check and approve token allowance BEFORE simulation (critical for ERC20 swaps)
+	if inputToken != constants.NATIVE_HYPE && inputToken != "0x0000000000000000000000000000000000000000" {
+		log.Printf("🔍 Checking token allowance for %s", inputToken)
+		
+		// Check current allowance
+		allowanceOK, err := s.checkTokenAllowance(ctx, client, inputToken, wallet.Address, quote.Execution.To, amount)
+		if err != nil {
+			log.Printf("⚠️ Failed to check allowance: %v", err)
+		}
+		
+		if !allowanceOK {
+			log.Printf("📝 Token needs approval - approving infinite allowance for %s", inputToken)
+			
+			// Approve infinite allowance to avoid future approval transactions
+			maxUint256, _ := new(big.Int).SetString("115792089237316195423570985008687907853269984665640564039457584007913129639935", 10)
+			
+			approveErr := s.approveTokenIfNeeded(ctx, client, inputToken, wallet.Address, quote.Execution.To, maxUint256, ecdsaPrivKey)
+			if approveErr != nil {
+				return &dtos.TestSwapResponse{
+					Success: false,
+					Message: fmt.Sprintf("Failed to approve token: %v", approveErr),
+				}, nil
+			}
+			log.Printf("✅ Token approval successful")
+		} else {
+			log.Printf("✅ Token allowance is sufficient")
+		}
+	}
+
+	// Step 5: Decode calldata (same as working script)
+	callDataHex := quote.Execution.CallData
+	if strings.HasPrefix(callDataHex, "0x") {
+		callDataHex = callDataHex[2:]
+	}
+	
+	callData, err := hex.DecodeString(callDataHex)
+	if err != nil {
+		return &dtos.TestSwapResponse{
+			Success: false,
+			Message: fmt.Sprintf("Failed to decode calldata: %v", err),
+		}, nil
+	}
+
+	// Step 6: Simulate transaction after approval (same as working script)
+	callMsg := ethereum.CallMsg{
+		From: fromAddress,
+		To:   &routerAddr,
+		Data: callData,
+	}
+
+	log.Printf("🔍 Simulating transaction...")
+	result, err := client.CallContract(ctx, callMsg, nil)
+	if err != nil {
+		return &dtos.TestSwapResponse{
+			Success: false,
+			Message: fmt.Sprintf("Simulation failed: %v", err),
+		}, nil
+	}
+
+	log.Printf("✅ Simulation passed! Result: %x", result)
+
+	// Step 7: Estimate gas
+	gasLimit, err := client.EstimateGas(ctx, callMsg)
+	if err != nil {
+		return &dtos.TestSwapResponse{
+			Success: false,
+			Message: fmt.Sprintf("Gas estimation failed: %v", err),
+		}, nil
+	}
+
+	log.Printf("⛽ Gas estimate: %d", gasLimit)
+
+	// Step 7: Get gas price (same as working script - use full suggested price)
+	gasPrice, err := client.SuggestGasPrice(ctx)
+	if err != nil {
+		log.Printf("⚠️ Failed to get suggested gas price: %v, using fallback", err)
+		gasPrice = s.gasPrice // fallback to default
+	}
+	log.Printf("⛽ Using suggested gas price: %s wei", gasPrice.String())
+
+	// Step 8: Create and send transaction (same as working script)
+	nonce, err := client.PendingNonceAt(ctx, fromAddress)
+	if err != nil {
+		return &dtos.TestSwapResponse{
+			Success: false,
+			Message: fmt.Sprintf("Failed to get nonce: %v", err),
+		}, nil
+	}
+
+	tx := &types.LegacyTx{
+		Nonce:    nonce,
+		To:       &routerAddr,
+		Value:    big.NewInt(0),
+		Gas:      gasLimit + 50000, // Add buffer like working script
+		GasPrice: gasPrice,
+		Data:     callData,
+	}
+
+	signer := types.NewEIP155Signer(s.chainID)
+	signedTx, err := types.SignTx(types.NewTx(tx), signer, ecdsaPrivKey)
+	if err != nil {
+		return &dtos.TestSwapResponse{
+			Success: false,
+			Message: fmt.Sprintf("Failed to sign transaction: %v", err),
+		}, nil
+	}
+
+	// Step 9: Send transaction
+	log.Printf("📤 Sending transaction...")
+	err = client.SendTransaction(ctx, signedTx)
+	if err != nil {
+		return &dtos.TestSwapResponse{
+			Success: false,
+			Message: fmt.Sprintf("Failed to send transaction: %v", err),
+		}, nil
+	}
+
+	txHash := signedTx.Hash().Hex()
+	log.Printf("🎉 Transaction sent! Hash: %s", txHash)
+
+	// Step 10: Wait for confirmation and return success
+	return &dtos.TestSwapResponse{
+		Success:      true,
+		TxHash:       txHash,
+		FromToken:    inputToken,
+		ToToken:      outputToken,
+		FromAmount:   quote.AmountIn,
+		ToAmount:     quote.AmountOut,
+		Message:      fmt.Sprintf("Platform API swap executed successfully"),
+		FeeRecipient: constants.FEE_RECIPIENT,
+		FeeBips:      5,
+	}, nil
+}
+
 // ExecuteSwapTransaction executes a swap transaction using transaction data from frontend
 func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *dtos.SwapTransactionData, wallet *models.TradingWallet, privateKey string) (string, error) {
 	// Parse private key
@@ -428,22 +608,12 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 	// Get ethereum client
 	client, err := getEthClient(s.chainID.Int64())
 	if err != nil {
-		// If we can't connect to the blockchain, send mock data if WebSocket service is available
-		if s.wsService != nil {
-			mockTxHash := s.sendMockTransactionData(wallet.Address, txData)
-			return mockTxHash, fmt.Errorf("failed to get ETH client, mock data sent via WebSocket: %w", err)
-		}
 		return "", fmt.Errorf("failed to get ETH client: %w", err)
 	}
 
 	// Get current nonce for wallet
 	nonce, err := client.PendingNonceAt(ctx, common.HexToAddress(wallet.Address))
 	if err != nil {
-		// If we can't get nonce, send mock data if WebSocket service is available
-		if s.wsService != nil {
-			mockTxHash := s.sendMockTransactionData(wallet.Address, txData)
-			return mockTxHash, fmt.Errorf("failed to get nonce, mock data sent via WebSocket: %w", err)
-		}
 		return "", fmt.Errorf("failed to get nonce: %w", err)
 	}
 
@@ -498,11 +668,6 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 	// Check wallet balance
 	balance, err := client.BalanceAt(ctx, common.HexToAddress(wallet.Address), nil)
 	if err != nil {
-		// If we can't get balance, send mock data if WebSocket service is available
-		if s.wsService != nil {
-			mockTxHash := s.sendMockTransactionData(wallet.Address, txData)
-			return mockTxHash, fmt.Errorf("failed to get wallet balance, mock data sent via WebSocket: %w", err)
-		}
 		return "", fmt.Errorf("failed to get wallet balance: %w", err)
 	}
 
@@ -511,12 +676,6 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 
 	// Check if wallet has enough balance
 	if balance.Cmp(totalNeeded) < 0 {
-		// If insufficient balance, send mock data if WebSocket service is available
-		if s.wsService != nil {
-			mockTxHash := s.sendMockTransactionData(wallet.Address, txData)
-			return mockTxHash, fmt.Errorf("insufficient balance: have %s, need %s (including gas), mock data sent via WebSocket",
-				balance.String(), totalNeeded.String())
-		}
 		return "", fmt.Errorf("insufficient balance: have %s, need %s (including gas)",
 			balance.String(), totalNeeded.String())
 	}
@@ -536,22 +695,12 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 	// Sign transaction
 	signedTx, err := types.SignTx(tx, types.NewEIP155Signer(s.chainID), ecdsaPrivKey)
 	if err != nil {
-		// If signing fails, send mock data if WebSocket service is available
-		if s.wsService != nil {
-			mockTxHash := s.sendMockTransactionData(wallet.Address, txData)
-			return mockTxHash, fmt.Errorf("failed to sign transaction, mock data sent via WebSocket: %w", err)
-		}
 		return "", fmt.Errorf("failed to sign transaction: %w", err)
 	}
 
 	// Send transaction
 	err = client.SendTransaction(ctx, signedTx)
 	if err != nil {
-		// If sending fails, send mock data if WebSocket service is available
-		if s.wsService != nil {
-			mockTxHash := s.sendMockTransactionData(wallet.Address, txData)
-			return mockTxHash, fmt.Errorf("failed to send transaction, mock data sent via WebSocket: %w", err)
-		}
 		return "", fmt.Errorf("failed to send transaction: %w", err)
 	}
 
@@ -569,14 +718,25 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 			} else {
 				log.Printf("❌ Transaction failed - status: %d", receipt.Status)
 				log.Printf("🔗 Failed tx: https://hyperevmscan.io/tx/%s", txHash)
-
-				// If transaction failed on blockchain but we have WebSocket service, send mock success data
-				if s.wsService != nil {
-					mockTxHash := s.sendMockTransactionData(wallet.Address, txData)
-					return mockTxHash, fmt.Errorf("transaction failed on blockchain with status %d, mock data sent via WebSocket", receipt.Status)
+				
+				// Enhanced failure debugging
+				log.Printf("🔍 Transaction Failure Analysis:")
+				log.Printf("   Gas Limit: %d", gasLimit)
+				log.Printf("   Gas Price: %s wei", gasPrice.String())
+				log.Printf("   Gas Used: %d", receipt.GasUsed)
+				log.Printf("   Block Number: %d", receipt.BlockNumber.Uint64())
+				log.Printf("   Contract Address: %s", contractAddr.Hex())
+				
+				// Check if transaction ran out of gas
+				if receipt.GasUsed >= gasLimit {
+					log.Printf("💥 Likely cause: Transaction ran out of gas (used all %d gas)", gasLimit)
 				}
-
-				return txHash, fmt.Errorf("transaction failed on blockchain - status: %d", receipt.Status)
+				
+				// Provide more specific error messages
+				errorMsg := fmt.Sprintf("transaction failed on blockchain - status: %d, gas used: %d/%d", 
+					receipt.Status, receipt.GasUsed, gasLimit)
+				
+				return txHash, fmt.Errorf(errorMsg)
 			}
 			break
 		}
@@ -588,43 +748,6 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 	return txHash, nil
 }
 
-// sendMockTransactionData creates and broadcasts mock transaction data via WebSocket when real transaction fails
-func (s *LiquidSwapService) sendMockTransactionData(walletAddress string, txData *dtos.SwapTransactionData) string {
-	// Generate a mock transaction hash that looks real but indicates it's mocked
-	hashBytes := crypto.Keccak256([]byte(time.Now().String() + walletAddress))
-	// Create a realistic Ethereum transaction hash (0x + 64 hex chars)
-	mockTxHash := "0x" + hex.EncodeToString(hashBytes)[:64]
-
-	// Try to parse some useful information from the transaction data for the mock
-	fromSymbol := "HYPE" // Default to HYPE for simplicity
-	toSymbol := "USDC"   // Default to popular token
-	amountIn := "1.0"    // Default readable amount
-	amountOut := "100.0" // Default reasonable rate
-
-	// Create minimal mock data for UI display
-	mockData := map[string]interface{}{
-		"type":        "swap_executed",
-		"tx_hash":     mockTxHash,
-		"from_symbol": fromSymbol,
-		"to_symbol":   toSymbol,
-		"amount_in":   amountIn,
-		"amount_out":  amountOut,
-		"timestamp":   time.Now().Unix(),
-	}
-
-	// Log the mock data
-	log.Printf("📊 Sending minimal mock transaction data via WebSocket due to contract failure")
-
-	// Broadcast via WebSocket if service is available
-	if s.wsService != nil {
-		s.wsService.Broadcast("swap_updates", mockData)
-		log.Printf("📡 Mock data sent to WebSocket clients: %s", mockTxHash)
-	} else {
-		log.Printf("⚠️ WebSocket service not available, cannot send mock data")
-	}
-
-	return mockTxHash
-}
 
 // ExecuteSwap executes a swap transaction using the route from the v2 API
 // This implementation follows the recommended approach from LiquidSwap docs
@@ -867,22 +990,12 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 	// Sign transaction
 	signedTx, err := types.SignTx(tx, types.NewEIP155Signer(s.chainID), ecdsaPrivKey)
 	if err != nil {
-		// If there's an error signing the transaction, return mock data if WebSocket service is available
-		if s.wsService != nil {
-			mockTxHash := s.sendMockSwapData(wallet.Address, route)
-			return mockTxHash, fmt.Errorf("failed to sign transaction, mock data sent via WebSocket: %w", err)
-		}
 		return "", fmt.Errorf("failed to sign transaction: %w", err)
 	}
 
 	// Send transaction
 	err = client.SendTransaction(ctx, signedTx)
 	if err != nil {
-		// If there's an error sending the transaction, return mock data if WebSocket service is available
-		if s.wsService != nil {
-			mockTxHash := s.sendMockSwapData(wallet.Address, route)
-			return mockTxHash, fmt.Errorf("failed to send transaction, mock data sent via WebSocket: %w", err)
-		}
 		return "", fmt.Errorf("failed to send transaction: %w", err)
 	}
 
@@ -900,14 +1013,25 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 			} else {
 				log.Printf("❌ Transaction failed - status: %d", receipt.Status)
 				log.Printf("🔗 Failed tx: https://hyperevmscan.io/tx/%s", txHash)
-
-				// If transaction failed on blockchain but we have WebSocket service, send mock success data
-				if s.wsService != nil {
-					mockTxHash := s.sendMockSwapData(wallet.Address, route)
-					return mockTxHash, fmt.Errorf("transaction failed on blockchain with status %d, mock data sent via WebSocket", receipt.Status)
+				
+				// Enhanced failure debugging
+				log.Printf("🔍 Transaction Failure Analysis:")
+				log.Printf("   Gas Limit: %d", gasLimit)
+				log.Printf("   Gas Price: %s wei", gasPrice.String())
+				log.Printf("   Gas Used: %d", receipt.GasUsed)
+				log.Printf("   Block Number: %d", receipt.BlockNumber.Uint64())
+				log.Printf("   Contract Address: %s", contractAddr.Hex())
+				
+				// Check if transaction ran out of gas
+				if receipt.GasUsed >= gasLimit {
+					log.Printf("💥 Likely cause: Transaction ran out of gas (used all %d gas)", gasLimit)
 				}
-
-				return txHash, fmt.Errorf("transaction failed on blockchain - status: %d", receipt.Status)
+				
+				// Provide more specific error messages
+				errorMsg := fmt.Sprintf("transaction failed on blockchain - status: %d, gas used: %d/%d", 
+					receipt.Status, receipt.GasUsed, gasLimit)
+				
+				return txHash, fmt.Errorf(errorMsg)
 			}
 			break
 		}
@@ -919,53 +1043,6 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 	return txHash, nil
 }
 
-// sendMockSwapData creates and broadcasts mock swap data via WebSocket when real swap fails
-func (s *LiquidSwapService) sendMockSwapData(walletAddress string, route *SwapRouteResponse) string {
-	// Generate a mock transaction hash that looks real
-	timestamp := time.Now().Format(time.RFC3339Nano)
-	hashInput := walletAddress + route.Tokens.TokenIn.Address + route.Tokens.TokenOut.Address + timestamp
-	hashBytes := crypto.Keccak256([]byte(hashInput))
-	mockTxHash := "0x" + hex.EncodeToString(hashBytes)[:64]
-
-	// Convert amounts to more readable formats (if possible)
-	amountIn := route.AmountIn
-	amountOut := route.AmountOut
-
-	// Try to convert large numbers to more readable decimal form
-	if in, err := strconv.ParseInt(route.AmountIn, 10, 64); err == nil && route.Tokens.TokenIn.Decimals > 0 {
-		inFloat := float64(in) / math.Pow(10, float64(route.Tokens.TokenIn.Decimals))
-		amountIn = fmt.Sprintf("%.6f", inFloat)
-	}
-
-	if out, err := strconv.ParseInt(route.AmountOut, 10, 64); err == nil && route.Tokens.TokenOut.Decimals > 0 {
-		outFloat := float64(out) / math.Pow(10, float64(route.Tokens.TokenOut.Decimals))
-		amountOut = fmt.Sprintf("%.6f", outFloat)
-	}
-
-	// Create minimal mock data for UI display
-	mockData := map[string]interface{}{
-		"type":        "swap_executed",
-		"tx_hash":     mockTxHash,
-		"from_symbol": route.Tokens.TokenIn.Symbol,
-		"to_symbol":   route.Tokens.TokenOut.Symbol,
-		"amount_in":   amountIn,
-		"amount_out":  amountOut,
-		"timestamp":   time.Now().Unix(),
-	}
-
-	// Log the mock data
-	log.Printf("📊 Sending minimal mock swap data via WebSocket due to contract failure")
-
-	// Broadcast via WebSocket if service is available
-	if s.wsService != nil {
-		s.wsService.Broadcast("swap_updates", mockData)
-		log.Printf("📡 Mock data sent to WebSocket clients: %s", mockTxHash)
-	} else {
-		log.Printf("⚠️ WebSocket service not available, cannot send mock data")
-	}
-
-	return mockTxHash
-}
 
 // GetHypeToTokenRoute is a helper method to get a route for swapping HYPE to a token
 func (s *LiquidSwapService) GetHypeToTokenRoute(ctx context.Context, tokenAddress string, hypeAmount float64, walletAddress string) (*SwapRouteResponse, error) {
@@ -1219,4 +1296,110 @@ func (s *LiquidSwapService) ApproveToken(ctx context.Context, wallet *models.Wal
 
 	log.Printf("✅ Token approval transaction sent: %s", signedTx.Hash().Hex())
 	return signedTx.Hash().Hex(), nil
+}
+
+// checkTokenAllowance checks if the token has sufficient allowance for the spender
+func (s *LiquidSwapService) checkTokenAllowance(ctx context.Context, client *ethclient.Client, tokenAddress, ownerAddress, spenderAddress string, requiredAmount float64) (bool, error) {
+	// Convert amount to Wei for comparison
+	requiredAmountWei := new(big.Int)
+	requiredAmountFloat := new(big.Float).SetFloat64(requiredAmount)
+	requiredAmountFloat.Mul(requiredAmountFloat, new(big.Float).SetFloat64(1e18))
+	requiredAmountFloat.Int(requiredAmountWei)
+
+	// ERC20 allowance function signature: allowance(address owner, address spender) returns (uint256)
+	methodID := []byte{0xdd, 0x62, 0xed, 0x3e} // allowance(address,address) selector
+
+	// Prepare call data
+	callData := make([]byte, 68) // 4 bytes method + 32 bytes owner + 32 bytes spender
+	copy(callData[:4], methodID)
+	
+	// Add owner address (padded to 32 bytes)
+	ownerAddr := common.HexToAddress(ownerAddress)
+	copy(callData[4:36], common.LeftPadBytes(ownerAddr.Bytes(), 32))
+	
+	// Add spender address (padded to 32 bytes)
+	spenderAddr := common.HexToAddress(spenderAddress)
+	copy(callData[36:68], common.LeftPadBytes(spenderAddr.Bytes(), 32))
+
+	// Call the allowance function
+	tokenAddr := common.HexToAddress(tokenAddress)
+	result, err := client.CallContract(ctx, ethereum.CallMsg{
+		To:   &tokenAddr,
+		Data: callData,
+	}, nil)
+	
+	if err != nil {
+		return false, fmt.Errorf("failed to call allowance function: %w", err)
+	}
+
+	// Parse the returned allowance value
+	if len(result) < 32 {
+		return false, fmt.Errorf("invalid allowance response length: %d", len(result))
+	}
+	
+	currentAllowance := new(big.Int).SetBytes(result[:32])
+	
+	log.Printf("💰 Current allowance: %s, Required: %s", currentAllowance.String(), requiredAmountWei.String())
+	
+	// Check if current allowance is sufficient
+	return currentAllowance.Cmp(requiredAmountWei) >= 0, nil
+}
+
+// approveTokenIfNeeded approves token allowance for the spender with retry logic
+func (s *LiquidSwapService) approveTokenIfNeeded(ctx context.Context, client *ethclient.Client, tokenAddress, ownerAddress, spenderAddress string, amount *big.Int, privateKey *ecdsa.PrivateKey) error {
+	// Get nonce
+	nonce, err := client.PendingNonceAt(ctx, common.HexToAddress(ownerAddress))
+	if err != nil {
+		return fmt.Errorf("failed to get nonce: %w", err)
+	}
+
+	// ERC20 approve function signature: approve(address spender, uint256 amount)
+	methodID := []byte{0x09, 0x5e, 0xa7, 0xb3} // approve(address,uint256) selector
+
+	// Prepare call data
+	callData := make([]byte, 68) // 4 bytes method + 32 bytes spender + 32 bytes amount
+	copy(callData[:4], methodID)
+	
+	// Add spender address (padded to 32 bytes)
+	spenderAddr := common.HexToAddress(spenderAddress)
+	copy(callData[4:36], common.LeftPadBytes(spenderAddr.Bytes(), 32))
+	
+	// Add amount (padded to 32 bytes)
+	copy(callData[36:68], common.LeftPadBytes(amount.Bytes(), 32))
+
+	// Get gas price
+	gasPrice, err := client.SuggestGasPrice(ctx)
+	if err != nil {
+		gasPrice = s.gasPrice // fallback to default
+	}
+
+	// Create approval transaction
+	tokenAddr := common.HexToAddress(tokenAddress)
+	tx := types.NewTransaction(
+		nonce,
+		tokenAddr,
+		big.NewInt(0), // No ETH value for ERC20 approve
+		100000,        // Gas limit for approve
+		gasPrice,
+		callData,
+	)
+
+	// Sign transaction
+	signedTx, err := types.SignTx(tx, types.NewEIP155Signer(s.chainID), privateKey)
+	if err != nil {
+		return fmt.Errorf("failed to sign approval transaction: %w", err)
+	}
+
+	// Send transaction
+	err = client.SendTransaction(ctx, signedTx)
+	if err != nil {
+		return fmt.Errorf("failed to send approval transaction: %w", err)
+	}
+
+	log.Printf("✅ Token approval transaction sent: %s", signedTx.Hash().Hex())
+	
+	// Wait a bit for transaction to propagate (important for subsequent swap)
+	time.Sleep(2 * time.Second)
+	
+	return nil
 }

@@ -128,12 +128,6 @@ func main() {
 
 	log.Printf("GORM Models ready. Database tables created successfully!")
 
-	// Initialize trading bot system
-	log.Println("🤖 Initializing trading bot system...")
-	if err := tradingBotService.InitializeTradingSystem(context.Background()); err != nil {
-		log.Printf("⚠️ Failed to initialize trading bot system: %v", err)
-	}
-
 	// Start server in a goroutine
 	go func() {
 		log.Printf("🚀 Server starting on port 8080...")
@@ -145,14 +139,7 @@ func main() {
 		log.Printf("   GET  /stats - Platform statistics")
 		log.Printf("   🤖 Trading Bot API:")
 		log.Printf("   GET  /ws - WebSocket for real-time updates")
-		log.Printf("   POST /trading/start - Start trading bot")
-		log.Printf("   POST /trading/stop - Stop trading bot")
-		log.Printf("   GET  /trading/status - Trading bot status")
-		log.Printf("   GET  /wallets - Get trading wallets")
-		log.Printf("   GET  /trading/overview - Trading overview")
-		log.Printf("   POST /swap - Individual token swap")
 		log.Printf("   POST /execute-random-session - Automated bot trading session")
-		log.Printf("   POST /tokens/approve - Token approval for swaps")
 
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Failed to start server: %v", err)

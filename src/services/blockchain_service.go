@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"crypto/ecdsa"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,11 +9,8 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
-	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient"
 
 	"github.com/purro-wallet/purro-core/src/config"
@@ -40,13 +36,13 @@ type TokenBalance struct {
 type LiquidSwapBalanceResponse struct {
 	Success bool `json:"success"`
 	Data    struct {
-		Wallet             string         `json:"wallet"`
-		Tokens             []TokenBalance `json:"tokens"`
-		Count              int            `json:"count"`
-		LimitedCount       int            `json:"limitedCount"`
-		LimitApplied       bool           `json:"limitApplied"`
-		ExecutionTimeMs    int            `json:"executionTimeMs"`
-		ServiceStatus      string         `json:"serviceStatus"`
+		Wallet          string         `json:"wallet"`
+		Tokens          []TokenBalance `json:"tokens"`
+		Count           int            `json:"count"`
+		LimitedCount    int            `json:"limitedCount"`
+		LimitApplied    bool           `json:"limitApplied"`
+		ExecutionTimeMs int            `json:"executionTimeMs"`
+		ServiceStatus   string         `json:"serviceStatus"`
 	} `json:"data"`
 }
 
@@ -92,96 +88,6 @@ func (s *BlockchainService) GetEthBalance(address string) (float64, error) {
 	return result, nil
 }
 
-// SendEth sends ETH from one address to another
-func (s *BlockchainService) SendEth(ctx context.Context, fromPrivateKey string, toAddress string, amountEth float64) (string, error) {
-	if !strings.HasPrefix(toAddress, "0x") {
-		toAddress = "0x" + toAddress
-	}
-
-	// Parse private key
-	privateKey, err := crypto.HexToECDSA(fromPrivateKey)
-	if err != nil {
-		return "", fmt.Errorf("invalid private key: %w", err)
-	}
-
-	// Get public key and from address
-	publicKey := privateKey.Public()
-	publicKeyECDSA, ok := publicKey.(*ecdsa.PublicKey)
-	if !ok {
-		return "", fmt.Errorf("error casting public key to ECDSA")
-	}
-	fromAddress := crypto.PubkeyToAddress(*publicKeyECDSA)
-
-	// Get nonce for from address
-	nonce, err := s.client.PendingNonceAt(ctx, fromAddress)
-	if err != nil {
-		return "", fmt.Errorf("failed to get nonce: %w", err)
-	}
-
-	// Get gas price
-	gasPrice, err := s.client.SuggestGasPrice(ctx)
-	if err != nil {
-		return "", fmt.Errorf("failed to get gas price: %w", err)
-	}
-
-	// Convert ETH to wei
-	valueWei := new(big.Int)
-	valueWei.SetString(fmt.Sprintf("%.0f", amountEth*1e18), 10)
-
-	// Create transaction data
-	toAddr := common.HexToAddress(toAddress)
-	gasLimit := uint64(21000) // Standard gas limit for ETH transfer
-
-	// Get chain ID
-	chainID, err := s.client.ChainID(ctx)
-	if err != nil {
-		return "", fmt.Errorf("failed to get chain ID: %w", err)
-	}
-
-	// Create transaction
-	tx := types.NewTransaction(nonce, toAddr, valueWei, gasLimit, gasPrice, nil)
-
-	// Sign transaction
-	signedTx, err := types.SignTx(tx, types.NewEIP155Signer(chainID), privateKey)
-	if err != nil {
-		return "", fmt.Errorf("failed to sign transaction: %w", err)
-	}
-
-	// Send transaction
-	err = s.client.SendTransaction(ctx, signedTx)
-	if err != nil {
-		return "", fmt.Errorf("failed to send transaction: %w", err)
-	}
-
-	txHash := signedTx.Hash().Hex()
-	log.Printf("Transaction sent: %s", txHash)
-
-	return txHash, nil
-}
-
-// WaitForTransaction waits for a transaction to be mined
-func (s *BlockchainService) WaitForTransaction(ctx context.Context, txHash string) (*types.Receipt, error) {
-	if !strings.HasPrefix(txHash, "0x") {
-		txHash = "0x" + txHash
-	}
-
-	hash := common.HexToHash(txHash)
-
-	for {
-		receipt, err := s.client.TransactionReceipt(ctx, hash)
-		if err == nil {
-			return receipt, nil
-		}
-
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(2 * time.Second):
-			log.Printf("Waiting for transaction %s to be mined...", txHash[:10])
-		}
-	}
-}
-
 // GetRealTokenBalances fetches real token balances from LiquidSwap API
 func (s *BlockchainService) GetRealTokenBalances(walletAddress string) ([]TokenBalance, error) {
 	// Ensure wallet address has 0x prefix
@@ -191,7 +97,7 @@ func (s *BlockchainService) GetRealTokenBalances(walletAddress string) ([]TokenB
 
 	// Make API request to LiquidSwap
 	apiURL := fmt.Sprintf("https://api.liqd.ag/tokens/balances?wallet=%s", walletAddress)
-	
+
 	resp, err := http.Get(apiURL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch balances from LiquidSwap API: %w", err)
@@ -276,10 +182,10 @@ func (s *BlockchainService) convertTokenBalance(balanceStr string, decimals int)
 func (s *BlockchainService) calculateMockUSDValue(symbol string, balance float64) float64 {
 	// Mock price data - in production, use real price feeds
 	mockPrices := map[string]float64{
-		"HYPE":  0.12,   // Mock HYPE price
-		"WHYPE": 0.12,   // Same as HYPE
-		"LILLY": 0.85,   // Mock LILLY price
-		"USD₮0": 1.0,    // Mock stablecoin
+		"HYPE":  0.12, // Mock HYPE price
+		"WHYPE": 0.12, // Same as HYPE
+		"LILLY": 0.85, // Mock LILLY price
+		"USD₮0": 1.0,  // Mock stablecoin
 	}
 
 	price, exists := mockPrices[symbol]
