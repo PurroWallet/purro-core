@@ -987,6 +987,8 @@ type SwapFailureReason string
 
 const (
 	FailureInsufficientBalance SwapFailureReason = "insufficient_balance"
+	FailureInsufficientWhype   SwapFailureReason = "insufficient_whype" // Specific error for WHYPE
+	FailureWrapFailed          SwapFailureReason = "wrap_failed"        // Error when wrap fails
 	FailureNetworkError        SwapFailureReason = "network_error"
 	FailureInvalidRoute        SwapFailureReason = "invalid_route"
 	FailureGasError            SwapFailureReason = "gas_error"
@@ -1038,22 +1040,69 @@ func (s *BotSwapService) executeSwapPlan(ctx context.Context, plan *RandomSwapPl
 		return result
 	}
 
-	// Auto-convert HYPE to WHYPE to avoid wrapping issues
-	fromToken := plan.FromToken
-	if s.isNativeHypeToken(plan.FromToken) {
-		fromToken = constants.WHYPE_ADDRESS
-		result.FromToken = fromToken // Update result to reflect actual token used
-		result.FromTokenSymbol = s.getTokenSymbol(fromToken)
+	// Check if source token is native HYPE
+	isFromNativeHype := s.isNativeHypeToken(plan.FromToken)
+
+	// Check if we need to swap from WHYPE and if so, check if there's enough WHYPE
+	needsAutoWrap := isFromNativeHype
+
+	// If source token is WHYPE, check if there's enough WHYPE and if there's HYPE available
+	if plan.FromToken == constants.WHYPE_ADDRESS {
+		// Find wallet by ID
+		var wallet models.TradingWallet
+		err := s.db.Where("id = ?", plan.BotWalletID).First(&wallet).Error
+		if err == nil {
+			// Get WHYPE and HYPE balances
+			whypeBalance := float64(0)
+			hypeBalance := float64(0)
+
+			// Get real balances from blockchain
+			realBalances, err := s.blockchainService.GetRealTokenBalances(wallet.Address)
+			if err == nil {
+				for _, balance := range realBalances {
+					// Check WHYPE
+					if strings.EqualFold(balance.Token, constants.WHYPE_ADDRESS) {
+						if parsed, err := strconv.ParseFloat(balance.Balance, 64); err == nil {
+							whypeBalance = parsed
+						}
+					}
+
+					// Check HYPE
+					if balance.Symbol == "HYPE" || balance.Token == constants.NATIVE_HYPE {
+						if parsed, err := strconv.ParseFloat(balance.Balance, 64); err == nil {
+							hypeBalance = parsed
+						}
+					}
+				}
+
+				// If WHYPE balance is insufficient but there's enough HYPE, enable auto wrap
+				if whypeBalance < plan.Amount && hypeBalance >= plan.Amount {
+					needsAutoWrap = true
+					log.Printf("🔄 Insufficient WHYPE (%.6f) but sufficient HYPE (%.6f) - enabling auto wrap",
+						whypeBalance, hypeBalance)
+				}
+			}
+		}
 	}
 
-	// Create swap request with proper validation
+	// Prepare swap request with proper validation
 	swapRequest := dtos.SwapRequest{
-		FromToken:   fromToken,
+		FromToken:   plan.FromToken, // Keep original fromToken
 		ToToken:     plan.ToToken,
 		Amount:      plan.Amount,
 		WalletID:    plan.BotWalletID,
 		ExecuteSwap: true,
-		AutoWrap:    false, // Already handled conversion above
+		AutoWrap:    needsAutoWrap, // Enable AutoWrap when needed
+	}
+
+	// Update result to reflect actual token used if native HYPE or need wrap
+	if isFromNativeHype {
+		// Only update display in result, don't change request
+		result.FromToken = constants.WHYPE_ADDRESS
+		result.FromTokenSymbol = s.getTokenSymbol(constants.WHYPE_ADDRESS)
+		log.Printf("🔄 Auto wrapping native HYPE to WHYPE for swap")
+	} else if needsAutoWrap && !isFromNativeHype {
+		log.Printf("🔄 Auto wrapping HYPE to WHYPE because of insufficient WHYPE balance")
 	}
 
 	// Execute the swap with timeout and retry logic
@@ -1138,6 +1187,22 @@ func (s *BotSwapService) executeSwapWithRetry(ctx context.Context, request dtos.
 
 		lastErr = err
 
+		// Check if error is insufficient WHYPE balance and AutoWrap is not enabled
+		if attempt < maxRetries && !request.AutoWrap && s.isWhypeInsufficientBalanceError(err) {
+			// Get wallet information
+			var wallet models.TradingWallet
+			if dbErr := s.db.Where("id = ?", request.WalletID).First(&wallet).Error; dbErr == nil {
+				// Check HYPE balance
+				hypeBalance, hypeErr := s.getRealHypeBalanceForBot(ctx, wallet.Address)
+				if hypeErr == nil && hypeBalance >= request.Amount {
+					log.Printf("⚠️ Insufficient WHYPE but detected enough HYPE, enabling AutoWrap and retrying")
+					// Enable AutoWrap and retry
+					request.AutoWrap = true
+					continue
+				}
+			}
+		}
+
 		// Check if error is retryable
 		if !s.isRetryableError(err) {
 			break
@@ -1146,7 +1211,35 @@ func (s *BotSwapService) executeSwapWithRetry(ctx context.Context, request dtos.
 	return nil, fmt.Errorf("swap failed after %d retries: %w", maxRetries+1, lastErr)
 }
 
-// isRetryableError determines if an error is worth retrying
+// isWhypeInsufficientBalanceError checks if the error is due to insufficient WHYPE
+func (s *BotSwapService) isWhypeInsufficientBalanceError(err error) bool {
+	if err == nil {
+		return false
+	}
+
+	errorStr := strings.ToLower(err.Error())
+
+	// Check error patterns related to insufficient WHYPE
+	whypePatterns := []string{
+		"insufficient whype",
+		"insufficient balance",
+		"insufficient funds",
+		"balance too low",
+		"not enough whype",
+	}
+
+	for _, pattern := range whypePatterns {
+		if strings.Contains(errorStr, pattern) {
+			// Check if error mentions WHYPE
+			if strings.Contains(errorStr, "whype") ||
+				strings.Contains(errorStr, constants.WHYPE_ADDRESS) {
+				return true
+			}
+		}
+	}
+
+	return false
+} // isRetryableError determines if an error is worth retrying
 func (s *BotSwapService) isRetryableError(err error) bool {
 	errorStr := strings.ToLower(err.Error())
 
@@ -1179,6 +1272,33 @@ func (s *BotSwapService) categorizeSwapError(err error) SwapFailureReason {
 	errorStr := strings.ToLower(err.Error())
 
 	// Enhanced pattern matching for better categorization
+
+	// WHYPE-specific errors - check first to prioritize
+	whypePatterns := []string{
+		"insufficient whype",
+		"not enough whype",
+		"whype balance too low",
+	}
+
+	for _, pattern := range whypePatterns {
+		if strings.Contains(errorStr, pattern) {
+			return FailureInsufficientWhype
+		}
+	}
+
+	// Wrap failure errors
+	wrapPatterns := []string{
+		"wrap failed",
+		"cannot wrap",
+		"failed to wrap",
+		"wrapping error",
+	}
+
+	for _, pattern := range wrapPatterns {
+		if strings.Contains(errorStr, pattern) {
+			return FailureWrapFailed
+		}
+	}
 
 	// Balance-related errors
 	balancePatterns := []string{
@@ -1283,6 +1403,22 @@ func (s *BotSwapService) trackSwapFailure(plan *RandomSwapPlan, reason SwapFailu
 	log.Printf("   Reason: %s", reason)
 	log.Printf("   Error: %v", err)
 	log.Printf("   Strategy: %s", plan.SwapReason)
+
+	// Add special handling for insufficient WHYPE errors
+	if reason == FailureInsufficientWhype {
+		// Check if HYPE balance is sufficient to display suggestion
+		var wallet models.TradingWallet
+		if dbErr := s.db.Where("id = ?", plan.BotWalletID).First(&wallet).Error; dbErr == nil {
+			hypeBalance, hypeErr := s.getRealHypeBalanceForBot(context.Background(), wallet.Address)
+			if hypeErr == nil {
+				if hypeBalance >= plan.Amount {
+					log.Printf("💡 Suggestion: Bot has sufficient HYPE (%.6f) to wrap into WHYPE. Consider enabling AutoWrap in request.", hypeBalance)
+				} else {
+					log.Printf("⚠️ Bot doesn't have sufficient HYPE (%.6f) to wrap into WHYPE. Additional HYPE needed.", hypeBalance)
+				}
+			}
+		}
+	}
 
 	// TODO: Store failure metrics in database for analysis
 	// This could help identify patterns and improve bot strategies
