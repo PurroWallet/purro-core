@@ -173,13 +173,13 @@ type TradingConfig struct {
 	BotEnabled bool `gorm:"default:true" json:"bot_enabled"` // Master switch
 
 	// Timing controls
-	TradingIntervalMinSeconds int `gorm:"default:30" json:"trading_interval_min_seconds"`   // Min seconds between bot swaps
-	TradingIntervalMaxSeconds int `gorm:"default:300" json:"trading_interval_max_seconds"`  // Max seconds between bot swaps
-	SwapExecutionDelayMs      int `gorm:"default:500" json:"swap_execution_delay_ms"`       // Delay before each swap execution
-	SwapConfirmationWaitMs    int `gorm:"default:2000" json:"swap_confirmation_wait_ms"`    // Wait after swap submission
+	TradingIntervalMinSeconds int `gorm:"default:30" json:"trading_interval_min_seconds"`  // Min seconds between bot swaps
+	TradingIntervalMaxSeconds int `gorm:"default:300" json:"trading_interval_max_seconds"` // Max seconds between bot swaps
+	SwapExecutionDelayMs      int `gorm:"default:500" json:"swap_execution_delay_ms"`      // Delay before each swap execution
+	SwapConfirmationWaitMs    int `gorm:"default:2000" json:"swap_confirmation_wait_ms"`   // Wait after swap submission
 
 	// Balance thresholds
-	MinBalanceThreshold  float64 `gorm:"type:decimal(20,8);default:0.01" json:"min_balance_threshold"`  // Bot rebalance threshold
+	MinBalanceThreshold  float64 `gorm:"type:decimal(20,8);default:0.01" json:"min_balance_threshold"`   // Bot rebalance threshold
 	RootWalletMinBalance float64 `gorm:"type:decimal(20,8);default:0.01" json:"root_wallet_min_balance"` // Root wallet minimum for funding
 
 	// Funding settings
@@ -193,7 +193,7 @@ type TradingConfig struct {
 
 	// Session defaults
 	DefaultMinBalanceThreshold float64 `gorm:"type:decimal(20,8);default:0.01" json:"default_min_balance_threshold"` // Default threshold for sessions
-	MaxBotsPerSession          int     `gorm:"default:20" json:"max_bots_per_session"`                               // Maximum bots per trading session
+	MaxBotsPerSession          int     `gorm:"default:5" json:"max_bots_per_session"`                                // Maximum bots per trading session
 
 	// Timestamps
 	UpdatedAt int64 `gorm:"autoUpdateTime:milli" json:"updated_at"`
