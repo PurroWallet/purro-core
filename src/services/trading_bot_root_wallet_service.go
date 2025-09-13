@@ -22,19 +22,6 @@ func (s *TradingBotService) initRootWallet(ctx context.Context) error {
 		// Root wallet exists, load it
 		s.rootWallet = &rootWallet
 		log.Printf("🏦 Root wallet loaded: %s", rootWallet.Address)
-
-		// Update balance from blockchain
-		balance, err := s.getEthBalance(rootWallet.Address)
-		if err != nil {
-			return fmt.Errorf("failed to get root wallet balance: %w", err)
-		}
-
-		rootWallet.Balance = balance
-		if err := s.db.Model(&rootWallet).UpdateColumn("balance", balance).Error; err != nil {
-			log.Printf("⚠️ Failed to update root wallet balance: %v", err)
-		}
-
-		log.Printf("💰 Root wallet balance: %.4f ETH", balance)
 		return nil
 	} else if !errors.Is(result.Error, gorm.ErrRecordNotFound) {
 		// Some other error
@@ -76,17 +63,12 @@ func (s *TradingBotService) initRootWallet(ctx context.Context) error {
 		return fmt.Errorf("failed to encrypt root wallet key: %w", err)
 	}
 
-	// Get initial balance
-	balance, err := s.getEthBalance(address)
-	if err != nil {
-		return fmt.Errorf("failed to get root wallet balance: %w", err)
-	}
+	// Root wallet balance will be fetched from blockchain when needed
 
 	// Create root wallet record
 	rootWallet = models.RootWallet{
 		Address:             address,
 		EncryptedPrivateKey: hex.EncodeToString(encryptedKey),
-		Balance:             balance,
 		IsActive:            true,
 	}
 
@@ -95,7 +77,7 @@ func (s *TradingBotService) initRootWallet(ctx context.Context) error {
 	}
 
 	s.rootWallet = &rootWallet
-	log.Printf("🏦 Created new root wallet: %s with balance %.4f ETH", address, balance)
+	log.Printf("🏦 Created new root wallet: %s", address)
 
 	return nil
 }

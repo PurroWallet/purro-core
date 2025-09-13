@@ -15,8 +15,8 @@ func (s *TradingBotService) getFundingAmount(currentBalance float64) float64 {
 		return 0
 	}
 
-	// Calculate funding amount to bring balance to target level
-	fundAmount := config.InitialWalletBalance * 0.1 // Default to 10% of initial balance
+	// Calculate funding amount based on threshold
+	fundAmount := config.MinBalanceThreshold * 1.5 // Fund with 1.5x threshold for buffer
 
 	// If wallet already has some balance, adjust funding amount
 	if currentBalance > 0 {

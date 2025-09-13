@@ -127,16 +127,9 @@ func (s *TradingBotService) TestSwap(ctx context.Context, request dtos.TestSwapR
 				return response, nil
 			}
 
-			// Get real balance for root wallet
-			realBalance, err := s.getRealHypeBalance(ctx, s.rootWallet.Address)
-			if err != nil {
-				return nil, fmt.Errorf("failed to get real balance for root wallet: %w", err)
-			}
-			
-			// Convert root wallet to trading wallet format with real balance
+			// Convert root wallet to trading wallet format
 			tradingWallet := &models.TradingWallet{
 				Address: s.rootWallet.Address,
-				Balance: realBalance,
 			}
 
 			// Execute swap using Platform API (same approach as working test script)
@@ -215,16 +208,8 @@ func (s *TradingBotService) WrapHYPE(ctx context.Context, walletID string, amoun
 			return response, nil
 		}
 
-		// Get real balance for root wallet
-		realBalance, err := s.getRealHypeBalance(ctx, s.rootWallet.Address)
-		if err != nil {
-			response.Message = fmt.Sprintf("Failed to get real balance for root wallet: %v", err)
-			return response, nil
-		}
-
 		wallet = models.TradingWallet{
 			Address: s.rootWallet.Address,
-			Balance: realBalance,
 		}
 	}
 
@@ -285,17 +270,9 @@ func (s *TradingBotService) ExecuteSwapTransaction(ctx context.Context, txData d
 			return response, nil
 		}
 
-		// Get real balance for root wallet
-		realBalance, err := s.getRealHypeBalance(ctx, s.rootWallet.Address)
-		if err != nil {
-			response.Message = fmt.Sprintf("Failed to get real balance for root wallet: %v", err)
-			return response, nil
-		}
-
-		// Convert root wallet to trading wallet format with real balance
+		// Convert root wallet to trading wallet format
 		wallet = &models.TradingWallet{
 			Address: s.rootWallet.Address,
-			Balance: realBalance,
 		}
 	}
 
@@ -317,7 +294,7 @@ func (s *TradingBotService) ExecuteSwapTransaction(ctx context.Context, txData d
 func (s *TradingBotService) UnifiedSwap(ctx context.Context, request dtos.SwapRequest) (*dtos.TestSwapResponse, error) {
 	log.Printf("🔄 UnifiedSwap called:")
 	log.Printf("   From: %s", request.FromToken)
-	log.Printf("   To: %s", request.ToToken) 
+	log.Printf("   To: %s", request.ToToken)
 	log.Printf("   Amount: %.6f", request.Amount)
 	log.Printf("   WalletID: %s", request.WalletID)
 	log.Printf("   Execute: %t", request.ExecuteSwap)
@@ -534,17 +511,17 @@ func (s *TradingBotService) validateTransactionData(txData *dtos.SwapTransaction
 	if txData.Data == "" {
 		return fmt.Errorf("transaction data/calldata is required")
 	}
-	
+
 	// Validate address format
 	if !s.isValidTokenAddress(txData.To) {
 		return fmt.Errorf("invalid 'to' address format: %s", txData.To)
 	}
-	
+
 	// Basic calldata validation
 	if len(txData.Data) < 10 { // At least 0x + 4 bytes method selector
 		return fmt.Errorf("transaction data too short: %s", txData.Data)
 	}
-	
+
 	return nil
 }
 
@@ -558,18 +535,18 @@ func (s *TradingBotService) isValidTokenAddress(address string) bool {
 		"HYPE",
 		"native",
 	}
-	
+
 	for _, variant := range nativeTokenVariants {
 		if address == variant {
 			return true
 		}
 	}
-	
+
 	// Allow WHYPE address
 	if address == constants.WHYPE_ADDRESS {
 		return true
 	}
-	
+
 	// Check standard Ethereum address format: 0x followed by 40 hex characters
 	if len(address) != 42 {
 		return false
@@ -577,14 +554,14 @@ func (s *TradingBotService) isValidTokenAddress(address string) bool {
 	if !strings.HasPrefix(address, "0x") {
 		return false
 	}
-	
+
 	// Check if remaining characters are valid hex
 	for _, char := range address[2:] {
 		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f') || (char >= 'A' && char <= 'F')) {
 			return false
 		}
 	}
-	
+
 	return true
 }
 
@@ -600,7 +577,7 @@ func (s *TradingBotService) validateWalletExists(ctx context.Context, walletID s
 // validateWalletBalance checks if wallet has sufficient balance for swap using real blockchain data
 func (s *TradingBotService) validateWalletBalance(ctx context.Context, request *dtos.SwapRequest) error {
 	var wallet models.TradingWallet
-	
+
 	if request.WalletID != "" {
 		if err := s.db.Where("id = ?", request.WalletID).First(&wallet).Error; err != nil {
 			return fmt.Errorf("failed to get wallet: %w", err)
@@ -610,20 +587,20 @@ func (s *TradingBotService) validateWalletBalance(ctx context.Context, request *
 	} else {
 		return fmt.Errorf("no wallet available for balance check")
 	}
-	
+
 	// Get real token balances from blockchain
 	realBalances, err := s.blockchainSvc.GetRealTokenBalances(wallet.Address)
 	if err != nil {
 		return fmt.Errorf("failed to get real token balances: %w", err)
 	}
-	
+
 	log.Printf("💰 Balance Validation for Wallet %s:", wallet.Address[:8]+"...")
 	log.Printf("   From token: %s", request.FromToken)
 	log.Printf("   Requested amount: %.6f", request.Amount)
-	
+
 	// Find real balances for the tokens we need
 	var nativeHypeBalance, fromTokenBalance float64
-	
+
 	// Parse real balances
 	for _, balance := range realBalances {
 		if balance.Symbol == "HYPE" || balance.Token == constants.NATIVE_HYPE {
@@ -631,28 +608,28 @@ func (s *TradingBotService) validateWalletBalance(ctx context.Context, request *
 				nativeHypeBalance = parsed
 			}
 		}
-		
+
 		// Check if this balance matches the from token
-		if balance.Token == request.FromToken || 
-		   (request.FromToken == constants.WHYPE_ADDRESS && balance.Token == constants.WHYPE_ADDRESS) ||
-		   (request.FromToken == constants.NATIVE_HYPE && balance.Symbol == "HYPE") ||
-		   (request.FromToken == "Native HYPE" && balance.Symbol == "HYPE") {
+		if balance.Token == request.FromToken ||
+			(request.FromToken == constants.WHYPE_ADDRESS && balance.Token == constants.WHYPE_ADDRESS) ||
+			(request.FromToken == constants.NATIVE_HYPE && balance.Symbol == "HYPE") ||
+			(request.FromToken == "Native HYPE" && balance.Symbol == "HYPE") {
 			if parsed, err := strconv.ParseFloat(balance.Balance, 64); err == nil {
 				fromTokenBalance = parsed
 			}
 		}
 	}
-	
+
 	// Enhanced gas fee calculation based on operation type
 	var gasReserve float64
-	
+
 	// Check if this involves native HYPE or requires token approval
 	isNativeHypeSwap := request.FromToken == constants.NATIVE_HYPE || request.FromToken == "Native HYPE"
 	isERC20Swap := !isNativeHypeSwap && request.FromToken != constants.WHYPE_ADDRESS
-	
+
 	if isNativeHypeSwap {
 		// Native HYPE swaps only need gas for the swap transaction
-		gasReserve = 0.002 // ~$0.24 at $0.12 per HYPE, sufficient for 1 transaction
+		gasReserve = 0.002                   // ~$0.24 at $0.12 per HYPE, sufficient for 1 transaction
 		fromTokenBalance = nativeHypeBalance // For native HYPE, token balance = HYPE balance
 	} else if isERC20Swap {
 		// ERC20 swaps may need gas for approval + swap
@@ -661,23 +638,23 @@ func (s *TradingBotService) validateWalletBalance(ctx context.Context, request *
 		// WHYPE swaps (already wrapped, typically no approval needed)
 		gasReserve = 0.002
 	}
-	
+
 	log.Printf("   Real HYPE balance: %.6f HYPE", nativeHypeBalance)
 	log.Printf("   Real token balance: %.6f %s", fromTokenBalance, getTokenSymbolFromAddress(request.FromToken))
 	log.Printf("   Gas reserve: %.6f HYPE (for %s)", gasReserve, getSwapType(isNativeHypeSwap, isERC20Swap))
-	
+
 	// Check if wallet has minimum gas reserve (always need HYPE for gas)
 	if nativeHypeBalance < gasReserve {
-		return fmt.Errorf("insufficient balance for gas fees: have %.6f HYPE, need %.6f HYPE minimum", 
+		return fmt.Errorf("insufficient balance for gas fees: have %.6f HYPE, need %.6f HYPE minimum",
 			nativeHypeBalance, gasReserve)
 	}
-	
+
 	// Check token-specific balance requirements
 	if isNativeHypeSwap {
 		// For native HYPE swaps, deduct from native balance
 		availableBalance := nativeHypeBalance - gasReserve
 		log.Printf("   Available for swap: %.6f HYPE (after gas reserve)", availableBalance)
-		
+
 		if availableBalance < request.Amount {
 			return fmt.Errorf("insufficient HYPE balance: need %.6f, have %.6f available (%.6f reserved for gas)",
 				request.Amount, availableBalance, gasReserve)
@@ -688,16 +665,16 @@ func (s *TradingBotService) validateWalletBalance(ctx context.Context, request *
 			return fmt.Errorf("insufficient %s balance: need %.6f, have %.6f (%.6f HYPE reserved for gas)",
 				getTokenSymbolFromAddress(request.FromToken), request.Amount, fromTokenBalance, gasReserve)
 		}
-		
+
 		// Also ensure we have enough HYPE for gas
 		if nativeHypeBalance < gasReserve {
 			return fmt.Errorf("insufficient HYPE for gas fees: need %.6f, have %.6f",
 				gasReserve, nativeHypeBalance)
 		}
 	}
-	
+
 	log.Printf("✅ Balance validation passed")
-	
+
 	return nil
 }
 
@@ -736,7 +713,7 @@ func (s *TradingBotService) getRealHypeBalance(ctx context.Context, walletAddres
 	if err != nil {
 		return 0, fmt.Errorf("failed to get real token balances: %w", err)
 	}
-	
+
 	for _, balance := range realBalances {
 		if balance.Symbol == "HYPE" || balance.Token == constants.NATIVE_HYPE {
 			if parsed, err := strconv.ParseFloat(balance.Balance, 64); err == nil {
@@ -744,7 +721,7 @@ func (s *TradingBotService) getRealHypeBalance(ctx context.Context, walletAddres
 			}
 		}
 	}
-	
+
 	return 0, nil // Return 0 if no HYPE balance found
 }
 
@@ -784,16 +761,8 @@ func (s *TradingBotService) executeDirectTransaction(ctx context.Context, txData
 			return response, nil
 		}
 
-		// Get real balance for root wallet
-		realBalance, err := s.getRealHypeBalance(ctx, s.rootWallet.Address)
-		if err != nil {
-			response.Message = fmt.Sprintf("Failed to get real balance for root wallet: %v", err)
-			return response, nil
-		}
-
 		wallet = models.TradingWallet{
 			Address: s.rootWallet.Address,
-			Balance: realBalance,
 		}
 	}
 

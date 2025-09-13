@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"math/big"
 	"net/http"
@@ -22,16 +23,18 @@ import (
 	"github.com/purro-wallet/purro-core/src/constants"
 	"github.com/purro-wallet/purro-core/src/dtos"
 	"github.com/purro-wallet/purro-core/src/models"
+	"gorm.io/gorm"
 )
 
 // LiquidSwapService handles integration with LiquidSwap API
 type LiquidSwapService struct {
-	baseURL     string
-	httpClient  *http.Client
-	chainID     *big.Int
-	gasPrice    *big.Int
-	partnerCode string
-	wsService   *WebSocketService // Added WebSocket service for real-time updates
+	baseURL       string
+	httpClient    *http.Client
+	chainID       *big.Int
+	gasPrice      *big.Int
+	partnerCode   string
+	wsService     *WebSocketService // Added WebSocket service for real-time updates
+	configService *ConfigService    // Added config service for dynamic settings
 }
 
 // getDynamicGasPrice intelligently calculates optimal gas price based on network conditions and wallet balance
@@ -87,26 +90,35 @@ func (s *LiquidSwapService) getDynamicGasPrice(ctx context.Context, client *ethc
 	minGasPrice := big.NewInt(50 * 1e6) // 0.05 Gwei minimum
 	if finalGasPrice.Cmp(minGasPrice) < 0 {
 		finalGasPrice = minGasPrice
-		log.Printf("🛡️ Applied minimum gas price floor")
 	}
 
 	// Step 7: Ensure we don't exceed wallet balance for gas
 	maxGasPrice := s.calculateMaxAffordableGas(balanceFloat)
 	if finalGasPrice.Cmp(maxGasPrice) > 0 {
 		finalGasPrice = maxGasPrice
-		log.Printf("💸 Capped gas price to affordable maximum")
 	}
 
-	baseGwei := new(big.Float).Quo(new(big.Float).SetInt(baseGasPrice), new(big.Float).SetInt(big.NewInt(1e9)))
-	finalGwei := new(big.Float).Quo(new(big.Float).SetInt(finalGasPrice), new(big.Float).SetInt(big.NewInt(1e9)))
-	baseGweiFloat, _ := baseGwei.Float64()
-	finalGweiFloat, _ := finalGwei.Float64()
-
-	log.Printf("📊 Gas Price Summary:")
-	log.Printf("   Base: %.3f Gwei | Final: %.3f Gwei | Multiplier: %.1f%% | Strategy: Balance-aware",
-		baseGweiFloat, finalGweiFloat, gasMultiplier*100)
-
 	return finalGasPrice
+}
+
+// isNativeHypeToken checks if the token is any variant of native HYPE
+func (s *LiquidSwapService) isNativeHypeToken(token string) bool {
+	nativeTokenVariants := []string{
+		constants.NATIVE_HYPE,
+		"0x0000000000000000000000000000000000000000",
+		"NATIVE_HYPE",
+		"Native HYPE",
+		"native hype",
+		"hype",
+		"HYPE",
+	}
+
+	for _, variant := range nativeTokenVariants {
+		if strings.EqualFold(token, variant) {
+			return true
+		}
+	}
+	return false
 }
 
 // fetchHypergasIO fetches gas price from hypergas.io API
@@ -138,7 +150,6 @@ func (s *LiquidSwapService) isNetworkCongested(ctx context.Context, client *ethc
 
 	_, err := client.BlockByNumber(ctxShort, nil)
 	if err != nil {
-		log.Printf("🚦 Network congestion indicator: slow block fetch")
 		return true
 	}
 	return false
@@ -159,7 +170,7 @@ func (s *LiquidSwapService) calculateMaxAffordableGas(balanceETH float64) *big.I
 }
 
 // NewLiquidSwapService creates a new LiquidSwap service
-func NewLiquidSwapService(chainID int64, wsService *WebSocketService) *LiquidSwapService {
+func NewLiquidSwapService(chainID int64, wsService *WebSocketService, db *gorm.DB) *LiquidSwapService {
 	// Set appropriate default gas price based on chain
 	var defaultGasPrice *big.Int
 	if chainID == 999 {
@@ -170,15 +181,19 @@ func NewLiquidSwapService(chainID int64, wsService *WebSocketService) *LiquidSwa
 		defaultGasPrice = big.NewInt(20 * 1e9)
 	}
 
+	// Create config service
+	configService := NewConfigService(db)
+
 	return &LiquidSwapService{
 		baseURL: constants.LIQUIDSWAP_API_URL,
 		httpClient: &http.Client{
 			Timeout: 10 * time.Second,
 		},
-		chainID:     big.NewInt(chainID),
-		gasPrice:    defaultGasPrice,
-		partnerCode: constants.LIQUIDSWAP_PARTNER_CODE, // Partner code for LiquidSwap integration
-		wsService:   wsService,
+		chainID:       big.NewInt(chainID),
+		gasPrice:      defaultGasPrice,
+		partnerCode:   constants.LIQUIDSWAP_PARTNER_CODE, // Partner code for LiquidSwap integration
+		wsService:     wsService,
+		configService: configService,
 	}
 }
 
@@ -236,21 +251,21 @@ type SwapRouteResponse struct {
 // Platform API Response Types (Working Implementation)
 // Based on successful test: 0x3183e0529b7959f71c9969f8f18a87f7653784e939e15b8027336909ef9d97a7
 type PlatformQuoteResponse struct {
-	Success               bool   `json:"success"`
-	IsAmountOut           bool   `json:"isAmountOut"`
-	InputToken            string `json:"inputToken"`
-	OutputToken           string `json:"outputToken"`
-	TotalAmountIn         string `json:"totalAmountIn"`
-	EstimatedTotalOutput  string `json:"estimatedTotalOutput"`
-	AmountIn              string `json:"amountIn"`
-	AmountOut             string `json:"amountOut"`
-	AveragePriceImpact    string `json:"averagePriceImpact"`
-	Execution             PlatformExecution `json:"execution"`
+	Success              bool              `json:"success"`
+	IsAmountOut          bool              `json:"isAmountOut"`
+	InputToken           string            `json:"inputToken"`
+	OutputToken          string            `json:"outputToken"`
+	TotalAmountIn        string            `json:"totalAmountIn"`
+	EstimatedTotalOutput string            `json:"estimatedTotalOutput"`
+	AmountIn             string            `json:"amountIn"`
+	AmountOut            string            `json:"amountOut"`
+	AveragePriceImpact   string            `json:"averagePriceImpact"`
+	Execution            PlatformExecution `json:"execution"`
 }
 
 type PlatformExecution struct {
-	To       string                 `json:"to"`
-	CallData string                 `json:"calldata"`
+	To       string                   `json:"to"`
+	CallData string                   `json:"calldata"`
 	Details  PlatformExecutionDetails `json:"details"`
 }
 
@@ -314,7 +329,7 @@ func (s *LiquidSwapService) GetSwapRoute(ctx context.Context, fromToken, toToken
 				Symbol:  "TOKEN_IN",
 			},
 			TokenOut: TokenInfo{
-				Address: platformResp.OutputToken, 
+				Address: platformResp.OutputToken,
 				Symbol:  "TOKEN_OUT",
 			},
 		},
@@ -340,8 +355,6 @@ func (s *LiquidSwapService) GetSwapRoute(ctx context.Context, fromToken, toToken
 		},
 	}
 
-	log.Printf("🔄 Converted Platform API response - Price Impact: %s", platformResp.AveragePriceImpact)
-
 	return routeResp, nil
 }
 
@@ -355,7 +368,7 @@ func (s *LiquidSwapService) GetPlatformQuote(ctx context.Context, inputToken, ou
 	params.Add("amount", fmt.Sprintf("%.6f", amount)) // Human-readable format
 	params.Add("slippage", strconv.Itoa(slippage))
 	params.Add("multiHop", "true")
-	
+
 	// Add fee collection parameters for Purro platform revenue
 	params.Add("feeRecipient", constants.FEE_RECIPIENT)
 	params.Add("partnerCode", constants.LIQUIDSWAP_PARTNER_CODE)
@@ -363,7 +376,16 @@ func (s *LiquidSwapService) GetPlatformQuote(ctx context.Context, inputToken, ou
 
 	// Use Platform API URL (proven working)
 	reqURL := fmt.Sprintf("https://liqd.ag/api/swap/quote?%s", params.Encode())
-	
+
+	// Debug: Log complete request details before making API call
+	log.Printf("🔍 LiquidSwap API Request Details:")
+	log.Printf("   URL: %s", reqURL)
+	log.Printf("   InputToken: %s", inputToken)
+	log.Printf("   OutputToken: %s", outputToken)
+	log.Printf("   Amount: %.6f", amount)
+	log.Printf("   Slippage: %d%%", slippage)
+	log.Printf("   FeeRecipient: %s", constants.FEE_RECIPIENT)
+	log.Printf("   PartnerCode: %s", constants.LIQUIDSWAP_PARTNER_CODE)
 
 	// Create request with timeout
 	httpReq, err := http.NewRequestWithContext(ctx, "GET", reqURL, nil)
@@ -371,25 +393,65 @@ func (s *LiquidSwapService) GetPlatformQuote(ctx context.Context, inputToken, ou
 		return nil, fmt.Errorf("failed to create platform request: %w", err)
 	}
 
-	// Send request
-	resp, err := s.httpClient.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("failed to send platform request: %w", err)
+	// Send request with retry logic for 500 errors
+	var resp *http.Response
+	maxRetries := s.configService.GetApiRetryAttempts()
+
+	for attempt := 1; attempt <= maxRetries; attempt++ {
+		var reqErr error
+		resp, reqErr = s.httpClient.Do(httpReq)
+		if reqErr != nil {
+			return nil, fmt.Errorf("failed to send platform request: %w", reqErr)
+		}
+
+		// Check if we need to retry
+		if resp.StatusCode == 500 && attempt < maxRetries {
+			// Read response body for debugging before closing
+			respBody, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+
+			backoffDelay := time.Duration(attempt) * time.Second
+			log.Printf("⚠️ Platform API server error (status 500), retrying in %v... (attempt %d/%d)", backoffDelay, attempt, maxRetries)
+			log.Printf("   Response Headers: %+v", resp.Header)
+			log.Printf("   Response Body: %s", string(respBody))
+			log.Printf("   Request Method: %s", httpReq.Method)
+			log.Printf("   Request Headers: %+v", httpReq.Header)
+
+			time.Sleep(backoffDelay)
+			continue
+		}
+
+		// Exit retry loop for non-500 errors or successful responses or final attempt
+		break
 	}
 	defer resp.Body.Close()
 
-	// Check HTTP status with retry logic for 500 errors
+	// Read response body first (needed for both success and error cases)
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+
+	// Check final HTTP status
 	if resp.StatusCode != 200 {
 		if resp.StatusCode == 500 {
-			// Retry logic for server errors (rate limiting, temporary issues)
-			log.Printf("⚠️ Platform API server error (status 500), this may indicate rate limiting or temporary API issues")
+			log.Printf("⚠️ Platform API server error (status 500) after %d retries, this may indicate persistent API issues", maxRetries)
+			log.Printf("🔍 Final 500 Error Debug Info:")
+			log.Printf("   Status: %d %s", resp.StatusCode, resp.Status)
+			log.Printf("   Response Headers: %+v", resp.Header)
+			log.Printf("   Response Body: %s", string(respBody))
+			log.Printf("   Content-Length: %d", resp.ContentLength)
+			log.Printf("   Request URL: %s", reqURL)
+		} else {
+			log.Printf("⚠️ Platform API error (status %d): %s", resp.StatusCode, string(respBody))
 		}
-		return nil, fmt.Errorf("platform API error: status %d", resp.StatusCode)
+
+		return nil, fmt.Errorf("platform API error: status %d - %s", resp.StatusCode, string(respBody))
 	}
 
 	// Parse Platform API response
 	var platformResp PlatformQuoteResponse
-	if err := json.NewDecoder(resp.Body).Decode(&platformResp); err != nil {
+	if err := json.Unmarshal(respBody, &platformResp); err != nil {
 		return nil, fmt.Errorf("failed to parse platform response: %w", err)
 	}
 
@@ -397,16 +459,45 @@ func (s *LiquidSwapService) GetPlatformQuote(ctx context.Context, inputToken, ou
 		return nil, fmt.Errorf("platform API returned success=false")
 	}
 
-
 	return &platformResp, nil
 }
 
 // ExecuteSwapFromPlatformQuote executes a swap using Platform API quote - same approach as successful test script
 func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, inputToken, outputToken string, amount float64, slippage int, wallet *models.TradingWallet, privateKey string) (*dtos.TestSwapResponse, error) {
 	log.Printf("🚀 ExecuteSwapFromPlatformQuote: %.6f %s → %s", amount, inputToken, outputToken)
-	
-	// Step 1: Get Platform API quote (same as working script)
-	quote, err := s.GetPlatformQuote(ctx, inputToken, outputToken, amount, slippage)
+
+	// Step 0.5: Auto-wrap HYPE to WHYPE if needed before getting quote
+	actualInputToken := inputToken
+
+	if s.isNativeHypeToken(inputToken) {
+		log.Printf("🔄 Auto-wrapping HYPE to WHYPE before swap")
+
+		// Convert amount to wei (big.Int)
+		amountWei := new(big.Int)
+		amountFloat := new(big.Float).SetFloat64(amount)
+		amountFloat.Mul(amountFloat, new(big.Float).SetFloat64(1e18))
+		amountFloat.Int(amountWei)
+
+		// Wrap HYPE to WHYPE
+		wrapTxHash, err := s.WrapHYPE(ctx, wallet, privateKey, amountWei)
+		if err != nil {
+			return &dtos.TestSwapResponse{
+				Success: false,
+				Message: fmt.Sprintf("Failed to wrap HYPE: %v", err),
+			}, nil
+		}
+
+		log.Printf("✅ HYPE wrapped to WHYPE, tx: %s", wrapTxHash)
+
+		// Update token address to WHYPE for API call
+		actualInputToken = constants.WHYPE_ADDRESS
+
+		// Wait a bit for wrap transaction to confirm
+		time.Sleep(3 * time.Second)
+	}
+
+	// Step 1: Get Platform API quote using the correct token address
+	quote, err := s.GetPlatformQuote(ctx, actualInputToken, outputToken, amount, slippage)
 	if err != nil {
 		return &dtos.TestSwapResponse{
 			Success: false,
@@ -444,31 +535,27 @@ func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, in
 	routerAddr := common.HexToAddress(quote.Execution.To)
 
 	// Step 4: Check and approve token allowance BEFORE simulation (critical for ERC20 swaps)
-	if inputToken != constants.NATIVE_HYPE && inputToken != "0x0000000000000000000000000000000000000000" {
-		log.Printf("🔍 Checking token allowance for %s", inputToken)
-		
+	if actualInputToken != constants.NATIVE_HYPE && actualInputToken != "0x0000000000000000000000000000000000000000" {
+
 		// Check current allowance
-		allowanceOK, err := s.checkTokenAllowance(ctx, client, inputToken, wallet.Address, quote.Execution.To, amount)
+		allowanceOK, err := s.checkTokenAllowance(ctx, client, actualInputToken, wallet.Address, quote.Execution.To, amount)
 		if err != nil {
 			log.Printf("⚠️ Failed to check allowance: %v", err)
 		}
-		
+
 		if !allowanceOK {
-			log.Printf("📝 Token needs approval - approving infinite allowance for %s", inputToken)
-			
+
 			// Approve infinite allowance to avoid future approval transactions
 			maxUint256, _ := new(big.Int).SetString("115792089237316195423570985008687907853269984665640564039457584007913129639935", 10)
-			
-			approveErr := s.approveTokenIfNeeded(ctx, client, inputToken, wallet.Address, quote.Execution.To, maxUint256, ecdsaPrivKey)
+
+			approveErr := s.approveTokenIfNeeded(ctx, client, actualInputToken, wallet.Address, quote.Execution.To, maxUint256, ecdsaPrivKey)
 			if approveErr != nil {
 				return &dtos.TestSwapResponse{
 					Success: false,
 					Message: fmt.Sprintf("Failed to approve token: %v", approveErr),
 				}, nil
 			}
-			log.Printf("✅ Token approval successful")
 		} else {
-			log.Printf("✅ Token allowance is sufficient")
 		}
 	}
 
@@ -477,7 +564,7 @@ func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, in
 	if strings.HasPrefix(callDataHex, "0x") {
 		callDataHex = callDataHex[2:]
 	}
-	
+
 	callData, err := hex.DecodeString(callDataHex)
 	if err != nil {
 		return &dtos.TestSwapResponse{
@@ -493,16 +580,13 @@ func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, in
 		Data: callData,
 	}
 
-	log.Printf("🔍 Simulating transaction...")
-	result, err := client.CallContract(ctx, callMsg, nil)
+	_, err = client.CallContract(ctx, callMsg, nil)
 	if err != nil {
 		return &dtos.TestSwapResponse{
 			Success: false,
 			Message: fmt.Sprintf("Simulation failed: %v", err),
 		}, nil
 	}
-
-	log.Printf("✅ Simulation passed! Result: %x", result)
 
 	// Step 7: Estimate gas
 	gasLimit, err := client.EstimateGas(ctx, callMsg)
@@ -513,15 +597,12 @@ func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, in
 		}, nil
 	}
 
-	log.Printf("⛽ Gas estimate: %d", gasLimit)
-
 	// Step 7: Get gas price (same as working script - use full suggested price)
 	gasPrice, err := client.SuggestGasPrice(ctx)
 	if err != nil {
 		log.Printf("⚠️ Failed to get suggested gas price: %v, using fallback", err)
 		gasPrice = s.gasPrice // fallback to default
 	}
-	log.Printf("⛽ Using suggested gas price: %s wei", gasPrice.String())
 
 	// Step 8: Create and send transaction (same as working script)
 	nonce, err := client.PendingNonceAt(ctx, fromAddress)
@@ -551,7 +632,6 @@ func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, in
 	}
 
 	// Step 9: Send transaction
-	log.Printf("📤 Sending transaction...")
 	err = client.SendTransaction(ctx, signedTx)
 	if err != nil {
 		return &dtos.TestSwapResponse{
@@ -561,7 +641,6 @@ func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, in
 	}
 
 	txHash := signedTx.Hash().Hex()
-	log.Printf("🎉 Transaction sent! Hash: %s", txHash)
 
 	// Step 10: Wait for confirmation and return success
 	return &dtos.TestSwapResponse{
@@ -648,7 +727,6 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 	} else {
 		// Add 20% buffer to estimated gas
 		gasLimit = estimatedGas + (estimatedGas / 5)
-		log.Printf("ℹ️ Estimated gas: %d, with buffer: %d", estimatedGas, gasLimit)
 	}
 
 	// Check wallet balance
@@ -665,8 +743,6 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 		return "", fmt.Errorf("insufficient balance: have %s, need %s (including gas)",
 			balance.String(), totalNeeded.String())
 	}
-
-	log.Printf("💰 Wallet balance: %s, total needed: %s", balance.String(), totalNeeded.String())
 
 	// Create transaction
 	tx := types.NewTransaction(
@@ -691,10 +767,8 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 	}
 
 	txHash := signedTx.Hash().Hex()
-	log.Printf("📤 Swap transaction sent to blockchain: %s", txHash)
 
 	// Wait for transaction receipt to confirm it was mined
-	log.Printf("⏳ Waiting for transaction confirmation...")
 	for i := 0; i < 30; i++ { // Wait up to 30 seconds
 		receipt, err := client.TransactionReceipt(ctx, signedTx.Hash())
 		if err == nil && receipt != nil {
@@ -704,7 +778,7 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 			} else {
 				log.Printf("❌ Transaction failed - status: %d", receipt.Status)
 				log.Printf("🔗 Failed tx: https://hyperevmscan.io/tx/%s", txHash)
-				
+
 				// Enhanced failure debugging
 				log.Printf("🔍 Transaction Failure Analysis:")
 				log.Printf("   Gas Limit: %d", gasLimit)
@@ -712,16 +786,16 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 				log.Printf("   Gas Used: %d", receipt.GasUsed)
 				log.Printf("   Block Number: %d", receipt.BlockNumber.Uint64())
 				log.Printf("   Contract Address: %s", contractAddr.Hex())
-				
+
 				// Check if transaction ran out of gas
 				if receipt.GasUsed >= gasLimit {
 					log.Printf("💥 Likely cause: Transaction ran out of gas (used all %d gas)", gasLimit)
 				}
-				
+
 				// Provide more specific error messages
-				errorMsg := fmt.Sprintf("transaction failed on blockchain - status: %d, gas used: %d/%d", 
+				errorMsg := fmt.Sprintf("transaction failed on blockchain - status: %d, gas used: %d/%d",
 					receipt.Status, receipt.GasUsed, gasLimit)
-				
+
 				return txHash, fmt.Errorf(errorMsg)
 			}
 			break
@@ -729,11 +803,9 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 		time.Sleep(1 * time.Second)
 	}
 
-	log.Printf("✅ Transaction successfully submitted - track it on block explorer")
 
 	return txHash, nil
 }
-
 
 // ExecuteSwap executes a swap transaction using the route from the v2 API
 // This implementation follows the recommended approach from LiquidSwap docs
@@ -770,8 +842,6 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 
 	// Parse the contract address and calldata directly from the API response
 	contractAddr := common.HexToAddress(route.Execution.To)
-	log.Printf("🔗 Contract address: %s", route.Execution.To)
-	log.Printf("📄 Calldata: %s", route.Execution.Calldata)
 
 	callData, err := hex.DecodeString(strings.TrimPrefix(route.Execution.Calldata, "0x"))
 	if err != nil {
@@ -819,7 +889,6 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 		if gasLimit < 400000 {
 			gasLimit = 400000 // Minimum 400k gas for LiquidSwap operations
 		}
-		log.Printf("ℹ️ Estimated gas: %d, with buffer: %d", estimatedGas, gasLimit)
 	}
 
 	// Handle ERC20 token approval and balance check
@@ -851,7 +920,6 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 		}
 
 		tokenBalance := new(big.Int).SetBytes(balanceResult)
-		log.Printf("💰 Token balance: %s, needed: %s", tokenBalance.String(), amountIn.String())
 
 		// Check if wallet has enough tokens
 		if tokenBalance.Cmp(amountIn) < 0 {
@@ -885,14 +953,12 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 
 			// If allowance is sufficient, skip approval
 			if currentAllowance.Cmp(amountIn) >= 0 {
-				log.Printf("✅ Sufficient allowance, skipping approval")
-				needsApproval = false
+					needsApproval = false
 			}
 		}
 
 		if needsApproval {
 			// Need to approve - create approval transaction
-			log.Printf("📝 Approving token spend for aggregator...")
 
 			// Create approval calldata: approve(spender, amount)
 			approveCallData := make([]byte, 68)                       // 4 bytes method + 32 bytes spender + 32 bytes amount
@@ -935,7 +1001,6 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 				return "", fmt.Errorf("failed to send approval transaction: %w", err)
 			}
 
-			log.Printf("✅ Approval transaction sent: %s", signedApproveTx.Hash().Hex())
 
 			// Wait for approval confirmation (simple wait - in production, should poll for receipt)
 			time.Sleep(3 * time.Second)
@@ -943,7 +1008,6 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 			// Increment nonce for swap transaction
 			nonce++
 		}
-		log.Printf("💰 Proceeding with swap transaction...")
 	} else {
 		// HYPE swap - check balance
 		balance, err := client.BalanceAt(ctx, common.HexToAddress(wallet.Address), nil)
@@ -960,7 +1024,6 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 				balance.String(), totalNeeded.String())
 		}
 
-		log.Printf("💰 Wallet HYPE balance: %s, total needed: %s", balance.String(), totalNeeded.String())
 	}
 
 	// Create transaction using the data directly from the API response
@@ -986,10 +1049,8 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 	}
 
 	txHash := signedTx.Hash().Hex()
-	log.Printf("📤 Swap transaction sent to blockchain: %s", txHash)
 
 	// Wait for transaction receipt to confirm it was mined
-	log.Printf("⏳ Waiting for transaction confirmation...")
 	for i := 0; i < 30; i++ { // Wait up to 30 seconds
 		receipt, err := client.TransactionReceipt(ctx, signedTx.Hash())
 		if err == nil && receipt != nil {
@@ -999,7 +1060,7 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 			} else {
 				log.Printf("❌ Transaction failed - status: %d", receipt.Status)
 				log.Printf("🔗 Failed tx: https://hyperevmscan.io/tx/%s", txHash)
-				
+
 				// Enhanced failure debugging
 				log.Printf("🔍 Transaction Failure Analysis:")
 				log.Printf("   Gas Limit: %d", gasLimit)
@@ -1007,16 +1068,16 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 				log.Printf("   Gas Used: %d", receipt.GasUsed)
 				log.Printf("   Block Number: %d", receipt.BlockNumber.Uint64())
 				log.Printf("   Contract Address: %s", contractAddr.Hex())
-				
+
 				// Check if transaction ran out of gas
 				if receipt.GasUsed >= gasLimit {
 					log.Printf("💥 Likely cause: Transaction ran out of gas (used all %d gas)", gasLimit)
 				}
-				
+
 				// Provide more specific error messages
-				errorMsg := fmt.Sprintf("transaction failed on blockchain - status: %d, gas used: %d/%d", 
+				errorMsg := fmt.Sprintf("transaction failed on blockchain - status: %d, gas used: %d/%d",
 					receipt.Status, receipt.GasUsed, gasLimit)
-				
+
 				return txHash, fmt.Errorf(errorMsg)
 			}
 			break
@@ -1024,11 +1085,9 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 		time.Sleep(1 * time.Second)
 	}
 
-	log.Printf("✅ Transaction successfully submitted - track it on block explorer")
 
 	return txHash, nil
 }
-
 
 // GetHypeToTokenRoute is a helper method to get a route for swapping HYPE to a token
 func (s *LiquidSwapService) GetHypeToTokenRoute(ctx context.Context, tokenAddress string, hypeAmount float64, walletAddress string) (*SwapRouteResponse, error) {
@@ -1128,7 +1187,6 @@ func (s *LiquidSwapService) WrapHYPE(ctx context.Context, wallet *models.Trading
 
 	txHash := signedTx.Hash().Hex()
 	log.Printf("📦 HYPE wrap transaction sent: %s", txHash)
-	log.Printf("💱 Wrapped %s HYPE to WHYPE", amount.String())
 
 	return txHash, nil
 }
@@ -1211,7 +1269,6 @@ func getEthClient(chainID int64) (*ethclient.Client, error) {
 
 // ApproveToken approves a token for a spender (router) contract
 func (s *LiquidSwapService) ApproveToken(ctx context.Context, wallet *models.Wallet, tokenAddress string, spenderAddress string, amount *big.Int) (string, error) {
-	log.Printf("🔑 Approving token %s for spender %s, amount: %s", tokenAddress, spenderAddress, amount.String())
 
 	// ABI for ERC20 approve function
 	// Function signature: approve(address spender, uint256 amount)
@@ -1280,7 +1337,6 @@ func (s *LiquidSwapService) ApproveToken(ctx context.Context, wallet *models.Wal
 		return "", fmt.Errorf("failed to send approve transaction: %w", err)
 	}
 
-	log.Printf("✅ Token approval transaction sent: %s", signedTx.Hash().Hex())
 	return signedTx.Hash().Hex(), nil
 }
 
@@ -1298,11 +1354,11 @@ func (s *LiquidSwapService) checkTokenAllowance(ctx context.Context, client *eth
 	// Prepare call data
 	callData := make([]byte, 68) // 4 bytes method + 32 bytes owner + 32 bytes spender
 	copy(callData[:4], methodID)
-	
+
 	// Add owner address (padded to 32 bytes)
 	ownerAddr := common.HexToAddress(ownerAddress)
 	copy(callData[4:36], common.LeftPadBytes(ownerAddr.Bytes(), 32))
-	
+
 	// Add spender address (padded to 32 bytes)
 	spenderAddr := common.HexToAddress(spenderAddress)
 	copy(callData[36:68], common.LeftPadBytes(spenderAddr.Bytes(), 32))
@@ -1313,7 +1369,7 @@ func (s *LiquidSwapService) checkTokenAllowance(ctx context.Context, client *eth
 		To:   &tokenAddr,
 		Data: callData,
 	}, nil)
-	
+
 	if err != nil {
 		return false, fmt.Errorf("failed to call allowance function: %w", err)
 	}
@@ -1322,11 +1378,10 @@ func (s *LiquidSwapService) checkTokenAllowance(ctx context.Context, client *eth
 	if len(result) < 32 {
 		return false, fmt.Errorf("invalid allowance response length: %d", len(result))
 	}
-	
+
 	currentAllowance := new(big.Int).SetBytes(result[:32])
-	
-	log.Printf("💰 Current allowance: %s, Required: %s", currentAllowance.String(), requiredAmountWei.String())
-	
+
+
 	// Check if current allowance is sufficient
 	return currentAllowance.Cmp(requiredAmountWei) >= 0, nil
 }
@@ -1345,11 +1400,11 @@ func (s *LiquidSwapService) approveTokenIfNeeded(ctx context.Context, client *et
 	// Prepare call data
 	callData := make([]byte, 68) // 4 bytes method + 32 bytes spender + 32 bytes amount
 	copy(callData[:4], methodID)
-	
+
 	// Add spender address (padded to 32 bytes)
 	spenderAddr := common.HexToAddress(spenderAddress)
 	copy(callData[4:36], common.LeftPadBytes(spenderAddr.Bytes(), 32))
-	
+
 	// Add amount (padded to 32 bytes)
 	copy(callData[36:68], common.LeftPadBytes(amount.Bytes(), 32))
 
@@ -1382,10 +1437,9 @@ func (s *LiquidSwapService) approveTokenIfNeeded(ctx context.Context, client *et
 		return fmt.Errorf("failed to send approval transaction: %w", err)
 	}
 
-	log.Printf("✅ Token approval transaction sent: %s", signedTx.Hash().Hex())
-	
+
 	// Wait a bit for transaction to propagate (important for subsequent swap)
 	time.Sleep(2 * time.Second)
-	
+
 	return nil
 }

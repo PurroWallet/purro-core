@@ -162,7 +162,7 @@ func (h *TradingBotHandler) handleRandomTradingSession(w http.ResponseWriter, r 
 		SessionDurationMinutes: 60, // Default values
 		MinSwapsPerBot:         3,
 		MaxSwapsPerBot:         8,
-		MinBalanceThreshold:    0.01,
+		MinBalanceThreshold:    0.01, // Default, will use config if available
 		EnableSocketUpdates:    true,
 		MaxBotsPerSession:      20,
 	}

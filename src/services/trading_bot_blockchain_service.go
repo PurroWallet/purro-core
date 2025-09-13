@@ -89,14 +89,7 @@ func (s *TradingBotService) sendEthFromRoot(ctx context.Context, toAddress strin
 	txHash := signedTx.Hash().Hex()
 	log.Printf("📤 Sent %.6f ETH from root wallet to %s: %s", amountEth, toAddress, txHash)
 
-	// Update root wallet balance (optimistically)
-	gasInEth := new(big.Float).Quo(
-		new(big.Float).SetInt(new(big.Int).Mul(gasPrice, big.NewInt(21000))),
-		new(big.Float).SetInt(big.NewInt(1e18)),
-	)
-	gasInEthFloat, _ := gasInEth.Float64()
-
-	s.rootWallet.Balance -= (amountEth + gasInEthFloat)
+	// Update root wallet total funded
 	s.rootWallet.TotalFunded += amountEth
 	s.db.Save(s.rootWallet)
 
