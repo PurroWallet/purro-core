@@ -281,11 +281,21 @@ func (s *WebSocketService) sanitizeBotData(channel string, data interface{}) int
 			return data // Return original data if error
 		}
 
+		// Filter out failed swaps
+		if swapDetails, hasSwap := dataMap["swapDetails"].(map[string]interface{}); hasSwap {
+			// Check if this is a failed swap
+			if success, hasSuccess := swapDetails["success"].(bool); hasSuccess && !success {
+				// Don't send failed swap messages
+				log.Printf("🔇 Failed swap message filtered out")
+				return nil
+			}
+		}
+
 		// Filter out messages related to funding
 		messageType, hasType := dataMap["type"].(string)
-		if hasType && (messageType == "account_funded" || messageType == "bot_funded") {
-			// Return nil to not send this notification
-			return nil
+		if hasType && (messageType != "swap_executed" && messageType != "connection_established") {
+			// Convert all other message types to swap_executed
+			dataMap["type"] = "swap_executed"
 		}
 
 		// Replace bot information with regular identifiers
@@ -317,22 +327,11 @@ func (s *WebSocketService) sanitizeBotData(channel string, data interface{}) int
 			dataMap["swapDetails"] = swapDetails
 		}
 
-		// 4. Change statistics information (if present)
-		if stats, hasStats := dataMap["sessionStats"].(map[string]interface{}); hasStats {
-			// Change "totalBots" to "totalParticipants"
-			if _, hasBots := stats["totalBots"]; hasBots {
-				stats["totalParticipants"] = stats["totalBots"]
-				delete(stats, "totalBots")
-			}
+		// Remove sessionStats
+		delete(dataMap, "sessionStats")
 
-			// Change other bot-related terms
-			if _, hasFunded := stats["fundedBots"]; hasFunded {
-				stats["fundedAccounts"] = stats["fundedBots"]
-				delete(stats, "fundedBots")
-			}
-
-			dataMap["sessionStats"] = stats
-		}
+		// Remove timestamp from data (keep outer timestamp)
+		delete(dataMap, "timestamp")
 
 		return dataMap
 	} else if channel == "swap_updates" {

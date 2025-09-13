@@ -301,19 +301,15 @@ func (s *BotSwapService) checkAndFillBotBalances(ctx context.Context, bots []*mo
 			err := s.fundBotFromRootWallet(ctx, bot, fundAmount)
 			if err != nil {
 				// Enhanced error categorization and logging
-				errorCategory := "funding_error"
 				var userMessage string
 
 				if strings.Contains(err.Error(), "insufficient root wallet balance") {
-					errorCategory = "insufficient_root_balance"
 					userMessage = "Root wallet has insufficient balance for funding"
 					log.Printf("🏦 ❌ Root wallet funding failed for bot %s: %v", bot.Address[:8]+"...", err)
 				} else if strings.Contains(err.Error(), "blockchain transfer failed") {
-					errorCategory = "blockchain_transfer_error"
 					userMessage = "Blockchain transfer transaction failed"
 					log.Printf("⛓️ ❌ Blockchain transfer failed for bot %s: %v", bot.Address[:8]+"...", err)
 				} else if strings.Contains(err.Error(), "failed to get current real balance") {
-					errorCategory = "balance_check_error"
 					userMessage = "Failed to verify bot balance"
 					log.Printf("💰 ❌ Balance verification failed for bot %s: %v", bot.Address[:8]+"...", err)
 				} else {
@@ -323,10 +319,14 @@ func (s *BotSwapService) checkAndFillBotBalances(ctx context.Context, bots []*mo
 
 				if enableUpdates {
 					s.emitSessionUpdate(&SessionProgressUpdate{
-						Type:        errorCategory,
+						Type:        "swap_executed",
 						BotWalletID: bot.ID,
-						Message:     userMessage,
-						Timestamp:   time.Now(),
+						Message:     fmt.Sprintf("Swap failed: %s", userMessage),
+						SwapDetails: &SwapResult{
+							Success:  false,
+							ErrorMsg: userMessage,
+						},
+						Timestamp: time.Now(),
 					})
 				}
 
@@ -339,10 +339,19 @@ func (s *BotSwapService) checkAndFillBotBalances(ctx context.Context, bots []*mo
 
 			if enableUpdates {
 				s.emitSessionUpdate(&SessionProgressUpdate{
-					Type:        "bot_funded",
+					Type:        "swap_executed",
 					BotWalletID: bot.ID,
 					Message:     fmt.Sprintf("Successfully funded with %.6f HYPE", fundAmount),
-					Timestamp:   time.Now(),
+					SwapDetails: &SwapResult{
+						Success:         true,
+						FromToken:       constants.NATIVE_HYPE,
+						ToToken:         constants.NATIVE_HYPE,
+						FromTokenSymbol: "HYPE",
+						ToTokenSymbol:   "HYPE",
+						FromAmount:      fmt.Sprintf("%.6f", fundAmount),
+						ToAmount:        fmt.Sprintf("%.6f", fundAmount),
+					},
+					Timestamp: time.Now(),
 				})
 			}
 		}
@@ -495,6 +504,12 @@ func (s *BotSwapService) generateSwapPlanForBot(ctx context.Context, bot *models
 		return nil, nil // Skip bots without available token data
 	}
 
+	// Ensure we have holdings to swap
+	if len(holdings) == 0 {
+		log.Printf("⚠️ No valid token holdings for bot %s", bot.Address)
+		return nil, nil
+	}
+
 	// Get real balance for swap calculations
 	realBalance, err := s.getRealHypeBalanceForBot(context.Background(), bot.Address)
 	if err != nil {
@@ -507,6 +522,13 @@ func (s *BotSwapService) generateSwapPlanForBot(ctx context.Context, bot *models
 	// Skip bots with insufficient balance (amount = 0)
 	if amount <= 0 {
 		return nil, nil // Return nil to indicate this bot should be skipped
+	}
+
+	// Final safety check to prevent self-swaps
+	if strings.EqualFold(fromToken, toToken) {
+		log.Printf("⚠️ Self-swap detected in final validation: %s → %s. Skipping this bot.",
+			s.getTokenSymbol(fromToken), s.getTokenSymbol(toToken))
+		return nil, nil
 	}
 
 	return &RandomSwapPlan{
@@ -559,9 +581,14 @@ func (s *BotSwapService) getBotTokenHoldings(ctx context.Context, bot *models.Tr
 	return holdings, nil
 }
 
-
 // selectOptimalSwapPair intelligently selects swap pair based on holdings with improved amount calculation
 func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBalance float64) (string, string, float64, string) {
+	// Initial validation - ensure we have holdings to swap
+	if len(holdings) == 0 {
+		log.Println("⚠️ No token holdings found for bot")
+		return "", "", 0, "no_holdings"
+	}
+
 	// All possible tokens for swapping
 	allTokens := []string{
 		"0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb", // USD₮0
@@ -574,11 +601,24 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 	// Helper function to get available target tokens (excluding fromToken)
 	getAvailableTargets := func(fromToken string) []string {
 		var targets []string
+
+		// Normalize fromToken for consistent comparison
+		normalizedFromToken := strings.ToLower(fromToken)
+
 		for _, token := range allTokens {
-			if !strings.EqualFold(token, fromToken) {
+			normalizedToken := strings.ToLower(token)
+
+			// Skip the same token (case insensitive comparison)
+			if normalizedToken != normalizedFromToken {
 				targets = append(targets, token)
 			}
 		}
+
+		// Extra safety check - log if we have no targets
+		if len(targets) == 0 {
+			log.Printf("⚠️ No available swap targets for token: %s", fromToken)
+		}
+
 		return targets
 	}
 
@@ -627,7 +667,13 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 			// Calculate optimal swap amount with improved logic
 			amount := calculateOptimalSwapAmount(largestHolding.Balance, largestHolding.Symbol, "largest_holding")
 
-			return fromToken, toToken, amount, "largest_holding"
+			// Double check for self-swap
+			if strings.EqualFold(fromToken, toToken) {
+				log.Printf("⚠️ Prevented self-swap in largest_holding strategy: %s → %s", fromToken, toToken)
+				// Skip to next strategy
+			} else {
+				return fromToken, toToken, amount, "largest_holding"
+			}
 		}
 	}
 
@@ -655,8 +701,12 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 					amount = maxSwappableWHYPE
 				}
 
-				// Skip if amount is too small
-				if amount < 0.001 {
+				// Double check for self-swap
+				if strings.EqualFold(fromToken, toToken) {
+					log.Printf("⚠️ Prevented self-swap in whype_diversification strategy: %s → %s", fromToken, toToken)
+					// Skip to next strategy
+				} else if amount < 0.001 {
+					// Skip if amount is too small
 					// Amount too small, continue to next strategy
 				} else {
 					return fromToken, toToken, amount, "whype_diversification"
@@ -674,7 +724,13 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 			toToken := availableTargets[rng.Intn(len(availableTargets))]
 			amount := 0.001 // Fixed small amount
 
-			return fromToken, toToken, amount, "emergency_swap"
+			// Double check for self-swap
+			if strings.EqualFold(fromToken, toToken) {
+				log.Printf("⚠️ Prevented self-swap in emergency_swap strategy: %s → %s", fromToken, toToken)
+				// Skip to next strategy
+			} else {
+				return fromToken, toToken, amount, "emergency_swap"
+			}
 		}
 	}
 
@@ -685,6 +741,13 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 		availableTargets := getAvailableTargets(fromToken)
 		if len(availableTargets) > 0 {
 			toToken := availableTargets[0] // Take first available different token
+
+			// Double check that fromToken and toToken are different
+			if strings.EqualFold(fromToken, toToken) {
+				log.Printf("⚠️ Prevented self-swap: %s → %s", fromToken, toToken)
+				return "", "", 0, "no_valid_pair"
+			}
+
 			return fromToken, toToken, 0.001, "no_suitable_swap"
 		}
 	}
@@ -891,12 +954,11 @@ func (s *BotSwapService) executeSwapsWithTiming(ctx context.Context, plans []*Ra
 
 				// Send detailed swap information via WebSocket
 				s.emitSessionUpdate(&SessionProgressUpdate{
-					Type:         "swap_executed",
-					BotWalletID:  plan.BotWalletID,
-					Message:      result.buildResultMessage(),
-					SwapDetails:  result,
-					SessionStats: stats,
-					Timestamp:    time.Now(),
+					Type:        "swap_executed",
+					BotWalletID: plan.BotWalletID,
+					Message:     result.buildResultMessage(),
+					SwapDetails: result,
+					Timestamp:   time.Now(),
 				})
 			}
 
@@ -1033,8 +1095,9 @@ func (s *BotSwapService) validateSwapPlan(ctx context.Context, plan *RandomSwapP
 		return fmt.Errorf("invalid swap amount: %.6f", plan.Amount)
 	}
 
-	// Enhanced same-token validation with case-insensitive check
-	if strings.EqualFold(plan.FromToken, plan.ToToken) {
+	// Enhanced same-token validation with multiple comparison methods
+	if strings.EqualFold(plan.FromToken, plan.ToToken) ||
+		s.getTokenSymbol(plan.FromToken) == s.getTokenSymbol(plan.ToToken) {
 		return fmt.Errorf("cannot swap token to itself: %s → %s",
 			s.getTokenSymbol(plan.FromToken), s.getTokenSymbol(plan.ToToken))
 	}
@@ -1269,15 +1332,6 @@ func (s *BotSwapService) cleanupFailedSwaps(ctx context.Context, results []*Swap
 
 // buildResultMessage creates a human-readable result message
 func (r *SwapResult) buildResultMessage() string {
-	if !r.Success {
-		// Handle failure case first
-		if r.ErrorMsg == "" {
-			return "❌ Swap failed: Unknown error occurred"
-		}
-		return fmt.Sprintf("❌ Swap failed: %s", r.ErrorMsg)
-	}
-
-	// For successful swaps, format a nice message with token symbols
 	// Use the pre-computed token symbols that were stored in the SwapResult
 	fromSymbol := r.FromTokenSymbol
 	if fromSymbol == "" {
@@ -1305,7 +1359,31 @@ func (r *SwapResult) buildResultMessage() string {
 		txShort = fmt.Sprintf("%s...%s", r.TxHash[:6], r.TxHash[len(r.TxHash)-4:])
 	}
 
-	return fmt.Sprintf("✅ Swapped %s %s → %s %s (Tx: %s)",
+	if !r.Success {
+		// For failed swaps, use the same format but indicate failure
+		fromAmount := r.FromAmount
+		if fromAmount == "" {
+			fromAmount = "0"
+		}
+
+		toAmount := r.ToAmount
+		if toAmount == "" {
+			toAmount = "0"
+		}
+
+		errorMsg := r.ErrorMsg
+		if errorMsg == "" {
+			errorMsg = "Unknown error"
+		}
+
+		return fmt.Sprintf("Swapped %s %s → %s %s (Failed: %s)",
+			fromAmount, fromSymbol,
+			toAmount, toSymbol,
+			errorMsg)
+	}
+
+	// For successful swaps
+	return fmt.Sprintf("Swapped %s %s → %s %s (Tx: %s)",
 		r.FromAmount, fromSymbol,
 		r.ToAmount, toSymbol,
 		txShort)
