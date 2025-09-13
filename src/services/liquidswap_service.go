@@ -121,6 +121,34 @@ func (s *LiquidSwapService) isNativeHypeToken(token string) bool {
 	return false
 }
 
+// normalizeTokenAddress converts a token identifier to a standardized address for comparison
+func (s *LiquidSwapService) normalizeTokenAddress(token string) string {
+	// Handle HYPE variants
+	if s.isNativeHypeToken(token) {
+		return constants.NATIVE_HYPE
+	}
+
+	// Handle WHYPE variants
+	if strings.EqualFold(token, constants.WHYPE_ADDRESS) || strings.EqualFold(token, "WHYPE") {
+		return strings.ToLower(constants.WHYPE_ADDRESS)
+	}
+
+	// Handle regular token addresses - normalize to lowercase
+	if len(token) == 42 && strings.HasPrefix(strings.ToLower(token), "0x") {
+		return strings.ToLower(token)
+	}
+
+	// Return as-is for other cases (token symbols, etc.)
+	return strings.ToLower(strings.TrimSpace(token))
+}
+
+// isSameToken checks if two tokens are essentially the same
+func (s *LiquidSwapService) isSameToken(tokenA, tokenB string) bool {
+	normalizedA := s.normalizeTokenAddress(tokenA)
+	normalizedB := s.normalizeTokenAddress(tokenB)
+	return normalizedA == normalizedB
+}
+
 // fetchHypergasIO fetches gas price from hypergas.io API
 func (s *LiquidSwapService) fetchHypergasIO() *big.Int {
 	resp, err := http.Get("https://hypergas.io/api/gas")
@@ -377,15 +405,6 @@ func (s *LiquidSwapService) GetPlatformQuote(ctx context.Context, inputToken, ou
 	// Use Platform API URL (proven working)
 	reqURL := fmt.Sprintf("https://liqd.ag/api/swap/quote?%s", params.Encode())
 
-	// Debug: Log complete request details before making API call
-	log.Printf("🔍 LiquidSwap API Request Details:")
-	log.Printf("   URL: %s", reqURL)
-	log.Printf("   InputToken: %s", inputToken)
-	log.Printf("   OutputToken: %s", outputToken)
-	log.Printf("   Amount: %.6f", amount)
-	log.Printf("   Slippage: %d%%", slippage)
-	log.Printf("   FeeRecipient: %s", constants.FEE_RECIPIENT)
-	log.Printf("   PartnerCode: %s", constants.LIQUIDSWAP_PARTNER_CODE)
 
 	// Create request with timeout
 	httpReq, err := http.NewRequestWithContext(ctx, "GET", reqURL, nil)
@@ -441,7 +460,6 @@ func (s *LiquidSwapService) GetPlatformQuote(ctx context.Context, inputToken, ou
 			log.Printf("   Response Headers: %+v", resp.Header)
 			log.Printf("   Response Body: %s", string(respBody))
 			log.Printf("   Content-Length: %d", resp.ContentLength)
-			log.Printf("   Request URL: %s", reqURL)
 		} else {
 			log.Printf("⚠️ Platform API error (status %d): %s", resp.StatusCode, string(respBody))
 		}
@@ -464,21 +482,35 @@ func (s *LiquidSwapService) GetPlatformQuote(ctx context.Context, inputToken, ou
 
 // ExecuteSwapFromPlatformQuote executes a swap using Platform API quote - same approach as successful test script
 func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, inputToken, outputToken string, amount float64, slippage int, wallet *models.TradingWallet, privateKey string) (*dtos.TestSwapResponse, error) {
-	log.Printf("🚀 ExecuteSwapFromPlatformQuote: %.6f %s → %s", amount, inputToken, outputToken)
 
-	// Step 0.5: Auto-wrap HYPE to WHYPE if needed before getting quote
-	actualInputToken := inputToken
+	// Step -1: Handle self-swap cases (token to same token)
+	if s.isSameToken(inputToken, outputToken) {
+		return &dtos.TestSwapResponse{
+			Success:    true,
+			Message:    "No swap needed - same token",
+			TxHash:     "", // No transaction needed
+			FromToken:  inputToken,
+			ToToken:    outputToken,
+			FromAmount: fmt.Sprintf("%.6f", amount),
+			ToAmount:   fmt.Sprintf("%.6f", amount), // Same amount for self-swap
+		}, nil
+	}
 
-	if s.isNativeHypeToken(inputToken) {
-		log.Printf("🔄 Auto-wrapping HYPE to WHYPE before swap")
+	// Step 0: Handle special HYPE/WHYPE cases
+	isInputHype := s.isNativeHypeToken(inputToken)
+	isOutputHype := s.isNativeHypeToken(outputToken)
+	isInputWhype := strings.EqualFold(inputToken, constants.WHYPE_ADDRESS)
+	isOutputWhype := strings.EqualFold(outputToken, constants.WHYPE_ADDRESS)
 
-		// Convert amount to wei (big.Int)
+	// Case 1: HYPE -> WHYPE (just wrap, no swap needed)
+	if isInputHype && isOutputWhype {
+
+		// Convert amount to wei
 		amountWei := new(big.Int)
 		amountFloat := new(big.Float).SetFloat64(amount)
 		amountFloat.Mul(amountFloat, new(big.Float).SetFloat64(1e18))
 		amountFloat.Int(amountWei)
 
-		// Wrap HYPE to WHYPE
 		wrapTxHash, err := s.WrapHYPE(ctx, wallet, privateKey, amountWei)
 		if err != nil {
 			return &dtos.TestSwapResponse{
@@ -487,17 +519,81 @@ func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, in
 			}, nil
 		}
 
-		log.Printf("✅ HYPE wrapped to WHYPE, tx: %s", wrapTxHash)
+		return &dtos.TestSwapResponse{
+			Success:      true,
+			Message:      "HYPE wrapped to WHYPE successfully",
+			TxHash:       wrapTxHash,
+			FromToken:    inputToken,
+			ToToken:      outputToken,
+			FromAmount:   fmt.Sprintf("%.6f", amount),
+			ToAmount:     fmt.Sprintf("%.6f", amount), // 1:1 ratio for wrap
+		}, nil
+	}
 
-		// Update token address to WHYPE for API call
+	// Case 2: WHYPE -> HYPE (just unwrap, no swap needed)
+	if isInputWhype && isOutputHype {
+
+		// Convert amount to wei
+		amountWei := new(big.Int)
+		amountFloat := new(big.Float).SetFloat64(amount)
+		amountFloat.Mul(amountFloat, new(big.Float).SetFloat64(1e18))
+		amountFloat.Int(amountWei)
+
+		unwrapTxHash, err := s.UnwrapWHYPE(ctx, wallet, privateKey, amountWei)
+		if err != nil {
+			return &dtos.TestSwapResponse{
+				Success: false,
+				Message: fmt.Sprintf("Failed to unwrap WHYPE: %v", err),
+			}, nil
+		}
+
+		return &dtos.TestSwapResponse{
+			Success:      true,
+			Message:      "WHYPE unwrapped to HYPE successfully",
+			TxHash:       unwrapTxHash,
+			FromToken:    inputToken,
+			ToToken:      outputToken,
+			FromAmount:   fmt.Sprintf("%.6f", amount),
+			ToAmount:     fmt.Sprintf("%.6f", amount), // 1:1 ratio for unwrap
+		}, nil
+	}
+
+	// Step 0.5: Auto-wrap HYPE to WHYPE if needed before swap
+	actualInputToken := inputToken
+	actualOutputToken := outputToken
+
+	if isInputHype && !isOutputWhype {
+
+		// Convert amount to wei
+		amountWei := new(big.Int)
+		amountFloat := new(big.Float).SetFloat64(amount)
+		amountFloat.Mul(amountFloat, new(big.Float).SetFloat64(1e18))
+		amountFloat.Int(amountWei)
+
+		// Wrap HYPE to WHYPE
+		_, err := s.WrapHYPE(ctx, wallet, privateKey, amountWei)
+		if err != nil {
+			return &dtos.TestSwapResponse{
+				Success: false,
+				Message: fmt.Sprintf("Failed to wrap HYPE: %v", err),
+			}, nil
+		}
+
+		// Update input token to WHYPE for API call
 		actualInputToken = constants.WHYPE_ADDRESS
 
-		// Wait a bit for wrap transaction to confirm
+		// Wait for wrap transaction to confirm
 		time.Sleep(3 * time.Second)
 	}
 
-	// Step 1: Get Platform API quote using the correct token address
-	quote, err := s.GetPlatformQuote(ctx, actualInputToken, outputToken, amount, slippage)
+	// If output should be HYPE, we'll swap to WHYPE first then unwrap
+	needsUnwrapAtEnd := isOutputHype && !isInputWhype
+	if needsUnwrapAtEnd {
+		actualOutputToken = constants.WHYPE_ADDRESS
+	}
+
+	// Step 1: Get Platform API quote using the correct token addresses
+	quote, err := s.GetPlatformQuote(ctx, actualInputToken, actualOutputToken, amount, slippage)
 	if err != nil {
 		return &dtos.TestSwapResponse{
 			Success: false,
@@ -641,15 +737,55 @@ func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, in
 	}
 
 	txHash := signedTx.Hash().Hex()
+	finalTxHash := txHash
+	finalToAmount := quote.AmountOut
+
+	// Step 9.5: Post-swap unwrap if needed (for token → HYPE conversions)
+	if needsUnwrapAtEnd {
+
+		// Wait a bit for swap transaction to confirm before unwrapping
+		time.Sleep(5 * time.Second)
+
+		// Parse the amount to unwrap from the quote response
+		whypeAmountToUnwrap, success := new(big.Int).SetString(quote.AmountOut, 10)
+		if !success {
+			// Try to parse as float and convert to wei
+			amountFloat, err := strconv.ParseFloat(quote.AmountOut, 64)
+			if err != nil {
+				return &dtos.TestSwapResponse{
+					Success: false,
+					Message: fmt.Sprintf("Failed to parse swap output amount for unwrap: %v", err),
+				}, nil
+			}
+
+			whypeAmountToUnwrap = new(big.Int)
+			whypeFloat := new(big.Float).SetFloat64(amountFloat)
+			whypeFloat.Mul(whypeFloat, new(big.Float).SetFloat64(1e18))
+			whypeFloat.Int(whypeAmountToUnwrap)
+		}
+
+		// Unwrap WHYPE to HYPE
+		unwrapTxHash, err := s.UnwrapWHYPE(ctx, wallet, privateKey, whypeAmountToUnwrap)
+		if err != nil {
+			return &dtos.TestSwapResponse{
+				Success: false,
+				Message: fmt.Sprintf("Swap successful but failed to unwrap WHYPE to HYPE: %v", err),
+				TxHash:  txHash, // Return the successful swap tx even if unwrap failed
+			}, nil
+		}
+
+		finalTxHash = unwrapTxHash // Use unwrap tx as the final transaction
+		// finalToAmount stays the same since it's 1:1 ratio
+	}
 
 	// Step 10: Wait for confirmation and return success
 	return &dtos.TestSwapResponse{
 		Success:      true,
-		TxHash:       txHash,
+		TxHash:       finalTxHash,
 		FromToken:    inputToken,
 		ToToken:      outputToken,
 		FromAmount:   quote.AmountIn,
-		ToAmount:     quote.AmountOut,
+		ToAmount:     finalToAmount,
 		Message:      fmt.Sprintf("Platform API swap executed successfully"),
 		FeeRecipient: constants.FEE_RECIPIENT,
 		FeeBips:      5,
@@ -773,8 +909,6 @@ func (s *LiquidSwapService) ExecuteSwapTransaction(ctx context.Context, txData *
 		receipt, err := client.TransactionReceipt(ctx, signedTx.Hash())
 		if err == nil && receipt != nil {
 			if receipt.Status == 1 {
-				log.Printf("✅ Transaction confirmed successfully in block %d", receipt.BlockNumber.Uint64())
-				log.Printf("🔗 Explorer: https://hyperevmscan.io/tx/%s", txHash)
 			} else {
 				log.Printf("❌ Transaction failed - status: %d", receipt.Status)
 				log.Printf("🔗 Failed tx: https://hyperevmscan.io/tx/%s", txHash)
@@ -1055,8 +1189,6 @@ func (s *LiquidSwapService) ExecuteSwap(ctx context.Context, route *SwapRouteRes
 		receipt, err := client.TransactionReceipt(ctx, signedTx.Hash())
 		if err == nil && receipt != nil {
 			if receipt.Status == 1 {
-				log.Printf("✅ Transaction confirmed successfully in block %d", receipt.BlockNumber.Uint64())
-				log.Printf("🔗 Explorer: https://hyperevmscan.io/tx/%s", txHash)
 			} else {
 				log.Printf("❌ Transaction failed - status: %d", receipt.Status)
 				log.Printf("🔗 Failed tx: https://hyperevmscan.io/tx/%s", txHash)
@@ -1186,7 +1318,95 @@ func (s *LiquidSwapService) WrapHYPE(ctx context.Context, wallet *models.Trading
 	}
 
 	txHash := signedTx.Hash().Hex()
-	log.Printf("📦 HYPE wrap transaction sent: %s", txHash)
+
+	return txHash, nil
+}
+
+// UnwrapWHYPE unwraps WHYPE tokens back to native HYPE
+func (s *LiquidSwapService) UnwrapWHYPE(ctx context.Context, wallet *models.TradingWallet, privateKey string, amount *big.Int) (string, error) {
+	// Parse private key
+	ecdsaPrivKey, err := crypto.HexToECDSA(privateKey)
+	if err != nil {
+		return "", fmt.Errorf("invalid private key: %w", err)
+	}
+
+	// Verify the private key matches the wallet address
+	address := crypto.PubkeyToAddress(ecdsaPrivKey.PublicKey).Hex()
+	if !strings.EqualFold(address, wallet.Address) {
+		return "", fmt.Errorf("private key does not match wallet address")
+	}
+
+	// Get ethereum client
+	client, err := getEthClient(s.chainID.Int64())
+	if err != nil {
+		return "", fmt.Errorf("failed to get ETH client: %w", err)
+	}
+
+	// Get current nonce for wallet
+	nonce, err := client.PendingNonceAt(ctx, common.HexToAddress(wallet.Address))
+	if err != nil {
+		return "", fmt.Errorf("failed to get nonce: %w", err)
+	}
+
+	// WHYPE contract address from constants
+	whypeAddr := common.HexToAddress(constants.WHYPE_ADDRESS)
+
+	// withdraw(uint256) function signature: 0x2e1a7d4d + amount (32 bytes)
+	callData := make([]byte, 36) // 4 bytes method + 32 bytes amount
+	callData[0] = 0x2e // withdraw function signature
+	callData[1] = 0x1a
+	callData[2] = 0x7d
+	callData[3] = 0x4d
+
+	// Add amount (padded to 32 bytes, big-endian)
+	copy(callData[4:36], common.LeftPadBytes(amount.Bytes(), 32))
+
+	// Use default gas price for HyperEVM
+	gasPrice := s.gasPrice
+
+	// Estimate gas (withdraw typically needs more gas than deposit)
+	gasLimit := uint64(60000) // Slightly higher than wrap for safety
+
+	// Get wallet balance for gas calculation
+	balance, err := client.BalanceAt(ctx, common.HexToAddress(wallet.Address), nil)
+	if err != nil {
+		return "", fmt.Errorf("failed to get wallet balance: %w", err)
+	}
+
+	// Calculate gas needed
+	gasNeeded := new(big.Int).Mul(gasPrice, big.NewInt(int64(gasLimit)))
+
+	if balance.Cmp(gasNeeded) < 0 {
+		return "", fmt.Errorf("insufficient balance for gas: have %s HYPE, need %s for gas",
+			balance.String(), gasNeeded.String())
+	}
+
+	// Create transaction (no value sent, as we're unwrapping existing WHYPE)
+	tx := types.NewTransaction(
+		nonce,
+		whypeAddr,
+		big.NewInt(0), // No HYPE value sent
+		gasLimit,
+		gasPrice,
+		callData, // withdraw(amount) call
+	)
+
+	// Sign transaction
+	signedTx, err := types.SignTx(tx, types.NewEIP155Signer(s.chainID), ecdsaPrivKey)
+	if err != nil {
+		return "", fmt.Errorf("failed to sign transaction: %w", err)
+	}
+
+	// Send transaction
+	err = client.SendTransaction(ctx, signedTx)
+	if err != nil {
+		return "", fmt.Errorf("failed to send transaction: %w", err)
+	}
+
+	txHash := signedTx.Hash().Hex()
+
+	// Wait a bit for transaction to propagate
+	time.Sleep(2 * time.Second)
 
 	return txHash, nil
 }

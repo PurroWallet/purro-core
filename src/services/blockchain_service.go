@@ -138,8 +138,8 @@ func (s *BlockchainService) GetRealTokenBalances(walletAddress string) ([]TokenB
 			continue
 		}
 
-		// Calculate mock USD value (in production, you'd get this from a price API)
-		valueUSD := s.calculateMockUSDValue(token.Symbol, balanceFloat)
+		// No USD value calculation - use 0 as placeholder
+		valueUSD := 0.0
 
 		processedToken := TokenBalance{
 			Token:    token.Token,
@@ -153,7 +153,6 @@ func (s *BlockchainService) GetRealTokenBalances(walletAddress string) ([]TokenB
 		processedBalances = append(processedBalances, processedToken)
 	}
 
-	log.Printf("📊 Fetched %d token balances for wallet %s", len(processedBalances), walletAddress[:8]+"...")
 	return processedBalances, nil
 }
 
@@ -178,23 +177,6 @@ func (s *BlockchainService) convertTokenBalance(balanceStr string, decimals int)
 	return resultFloat, nil
 }
 
-// calculateMockUSDValue calculates a mock USD value for tokens (for demo purposes)
-func (s *BlockchainService) calculateMockUSDValue(symbol string, balance float64) float64 {
-	// Mock price data - in production, use real price feeds
-	mockPrices := map[string]float64{
-		"HYPE":  0.12, // Mock HYPE price
-		"WHYPE": 0.12, // Same as HYPE
-		"LILLY": 0.85, // Mock LILLY price
-		"USD₮0": 1.0,  // Mock stablecoin
-	}
-
-	price, exists := mockPrices[symbol]
-	if !exists {
-		price = 0.01 // Default mock price for unknown tokens
-	}
-
-	return balance * price
-}
 
 // Close closes the blockchain client
 func (s *BlockchainService) Close() {
