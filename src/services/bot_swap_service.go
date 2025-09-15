@@ -301,33 +301,34 @@ func (s *BotSwapService) checkAndFillBotBalances(ctx context.Context, bots []*mo
 			err := s.fundBotFromRootWallet(ctx, bot, fundAmount)
 			if err != nil {
 				// Enhanced error categorization and logging
-				var userMessage string
+				// var userMessage string
 
-				if strings.Contains(err.Error(), "insufficient root wallet balance") {
-					userMessage = "Root wallet has insufficient balance for funding"
-					log.Printf("🏦 ❌ Root wallet funding failed for bot %s: %v", bot.Address[:8]+"...", err)
-				} else if strings.Contains(err.Error(), "blockchain transfer failed") {
-					userMessage = "Blockchain transfer transaction failed"
-					log.Printf("⛓️ ❌ Blockchain transfer failed for bot %s: %v", bot.Address[:8]+"...", err)
-				} else if strings.Contains(err.Error(), "failed to get current real balance") {
-					userMessage = "Failed to verify bot balance"
-					log.Printf("💰 ❌ Balance verification failed for bot %s: %v", bot.Address[:8]+"...", err)
-				} else {
-					userMessage = fmt.Sprintf("Funding failed: %v", err)
-					log.Printf("❌ General funding error for bot %s: %v", bot.Address[:8]+"...", err)
-				}
+				// if strings.Contains(err.Error(), "insufficient root wallet balance") {
+				// 	userMessage = "Root wallet has insufficient balance for funding"
+				// 	log.Printf("🏦 ❌ Root wallet funding failed for bot %s: %v", bot.Address[:8]+"...", err)
+				// } else if strings.Contains(err.Error(), "blockchain transfer failed") {
+				// 	userMessage = "Blockchain transfer transaction failed"
+				// 	log.Printf("⛓️ ❌ Blockchain transfer failed for bot %s: %v", bot.Address[:8]+"...", err)
+				// } else if strings.Contains(err.Error(), "failed to get current real balance") {
+				// 	userMessage = "Failed to verify bot balance"
+				// 	log.Printf("💰 ❌ Balance verification failed for bot %s: %v", bot.Address[:8]+"...", err)
+				// } else {
+				// 	userMessage = fmt.Sprintf("Funding failed: %v", err)
+				// 	log.Printf("❌ General funding error for bot %s: %v", bot.Address[:8]+"...", err)
+				// }
 
 				if enableUpdates {
-					s.emitSessionUpdate(&SessionProgressUpdate{
-						Type:        "swap_executed",
-						BotWalletID: bot.ID,
-						Message:     fmt.Sprintf("Swap failed: %s", userMessage),
-						SwapDetails: &SwapResult{
-							Success:  false,
-							ErrorMsg: userMessage,
-						},
-						Timestamp: time.Now(),
-					})
+					// TODO: Temporarily commented out socket emission
+					// s.emitSessionUpdate(&SessionProgressUpdate{
+					// 	Type:        "swap_executed",
+					// 	BotWalletID: bot.ID,
+					// 	Message:     fmt.Sprintf("Swap failed: %s", userMessage),
+					// 	SwapDetails: &SwapResult{
+					// 		Success:  false,
+					// 		ErrorMsg: userMessage,
+					// 	},
+					// 	Timestamp: time.Now(),
+					// })
 				}
 
 				// Continue with other bots even if one fails
@@ -338,21 +339,22 @@ func (s *BotSwapService) checkAndFillBotBalances(ctx context.Context, bots []*mo
 			log.Printf("✅ Successfully funded bot %s with %.6f HYPE", bot.Address[:8]+"...", fundAmount)
 
 			if enableUpdates {
-				s.emitSessionUpdate(&SessionProgressUpdate{
-					Type:        "swap_executed",
-					BotWalletID: bot.ID,
-					Message:     fmt.Sprintf("Successfully funded with %.6f HYPE", fundAmount),
-					SwapDetails: &SwapResult{
-						Success:         true,
-						FromToken:       constants.NATIVE_HYPE,
-						ToToken:         constants.NATIVE_HYPE,
-						FromTokenSymbol: "HYPE",
-						ToTokenSymbol:   "HYPE",
-						FromAmount:      fmt.Sprintf("%.6f", fundAmount),
-						ToAmount:        fmt.Sprintf("%.6f", fundAmount),
-					},
-					Timestamp: time.Now(),
-				})
+				// TODO: Temporarily commented out socket emission
+				// s.emitSessionUpdate(&SessionProgressUpdate{
+				// 	Type:        "swap_executed",
+				// 	BotWalletID: bot.ID,
+				// 	Message:     fmt.Sprintf("Successfully funded with %.6f HYPE", fundAmount),
+				// 	SwapDetails: &SwapResult{
+				// 		Success:         true,
+				// 		FromToken:       constants.NATIVE_HYPE,
+				// 		ToToken:         constants.NATIVE_HYPE,
+				// 		FromTokenSymbol: "HYPE",
+				// 		ToTokenSymbol:   "HYPE",
+				// 		FromAmount:      fmt.Sprintf("%.6f", fundAmount),
+				// 		ToAmount:        fmt.Sprintf("%.6f", fundAmount),
+				// 	},
+				// 	Timestamp: time.Now(),
+				// })
 			}
 		}
 	}
@@ -942,7 +944,7 @@ func (s *BotSwapService) executeSwapsWithTiming(ctx context.Context, plans []*Ra
 			stats.SessionProgress = 50 + progress
 			resultMutex.Unlock()
 
-			// Emit socket update
+			// TODO: Temporarily commented out socket update emission
 			if enableUpdates {
 				// Make sure token information is populated for UI display
 				if result.FromTokenSymbol == "" {
@@ -953,13 +955,13 @@ func (s *BotSwapService) executeSwapsWithTiming(ctx context.Context, plans []*Ra
 				}
 
 				// Send detailed swap information via WebSocket
-				s.emitSessionUpdate(&SessionProgressUpdate{
-					Type:        "swap_executed",
-					BotWalletID: plan.BotWalletID,
-					Message:     result.buildResultMessage(),
-					SwapDetails: result,
-					Timestamp:   time.Now(),
-				})
+				// s.emitSessionUpdate(&SessionProgressUpdate{
+				// 	Type:        "swap_executed",
+				// 	BotWalletID: plan.BotWalletID,
+				// 	Message:     result.buildResultMessage(),
+				// 	SwapDetails: result,
+				// 	Timestamp:   time.Now(),
+				// })
 			}
 
 		}(planCopy, planIndex)
@@ -1628,8 +1630,9 @@ func (s *BotSwapService) emitSessionUpdate(update *SessionProgressUpdate) {
 			return
 		}
 
+		// TODO: Temporarily commented out websocket broadcast
 		// Send real-time update to all connected clients
-		s.wsService.Broadcast("trade_update", update)
+		// s.wsService.Broadcast("trade_update", update)
 	}
 
 }
