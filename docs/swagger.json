@@ -29,7 +29,7 @@
                         "minimum": 1,
                         "type": "integer",
                         "default": 1,
-                        "description": "Page number for pagination",
+                        "description": "Page number",
                         "name": "page",
                         "in": "query"
                     },
@@ -38,47 +38,44 @@
                         "minimum": 1,
                         "type": "integer",
                         "default": 10,
-                        "description": "Number of records per page",
+                        "description": "Records per page",
                         "name": "limit",
                         "in": "query"
                     },
                     {
-                        "type": "number",
-                        "description": "Filter by minimum volume in USD",
-                        "name": "min_volume",
-                        "in": "query"
-                    },
-                    {
-                        "minimum": 1,
                         "type": "integer",
-                        "description": "Filter by minimum number of transactions",
-                        "name": "min_transactions",
-                        "in": "query"
-                    },
-                    {
-                        "minimum": 0,
-                        "type": "integer",
-                        "description": "Start time (Unix timestamp in seconds)",
+                        "description": "Start time filter (Unix timestamp)",
                         "name": "start_time",
                         "in": "query"
                     },
                     {
-                        "minimum": 0,
                         "type": "integer",
-                        "description": "End time (Unix timestamp in seconds)",
+                        "description": "End time filter (Unix timestamp)",
                         "name": "end_time",
+                        "in": "query"
+                    },
+                    {
+                        "type": "number",
+                        "description": "Minimum volume filter",
+                        "name": "min_volume",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Minimum transactions filter",
+                        "name": "min_transactions",
                         "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Leaderboard retrieved successfully",
+                        "description": "Successful response",
                         "schema": {
                             "$ref": "#/definitions/dtos.LeaderboardResponse"
                         }
                     },
                     "400": {
-                        "description": "Invalid request parameters",
+                        "description": "Bad request",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -87,7 +84,7 @@
                         }
                     },
                     "500": {
-                        "description": "Failed to get leaderboard",
+                        "description": "Internal server error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -100,7 +97,7 @@
         },
         "/api/v1/leaderboard/trader/{address}": {
             "get": {
-                "description": "Returns detailed information about a specific trader including point breakdown and recent activity",
+                "description": "Returns detailed information for a specific trader including ranking and recent activity",
                 "consumes": [
                     "application/json"
                 ],
@@ -110,40 +107,66 @@
                 "tags": [
                     "leaderboard"
                 ],
-                "summary": "Get trader details",
+                "summary": "Get trader detail",
                 "parameters": [
                     {
                         "type": "string",
-                        "format": "address",
-                        "description": "Trader's wallet address",
+                        "description": "Trader wallet address",
                         "name": "address",
                         "in": "path",
                         "required": true
                     },
                     {
-                        "minimum": 0,
+                        "minimum": 1,
                         "type": "integer",
-                        "description": "Start time (Unix timestamp in seconds)",
+                        "default": 1,
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 50,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 10,
+                        "description": "Records per page",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Start time filter (Unix timestamp)",
                         "name": "start_time",
                         "in": "query"
                     },
                     {
-                        "minimum": 0,
                         "type": "integer",
-                        "description": "End time (Unix timestamp in seconds)",
+                        "description": "End time filter (Unix timestamp)",
                         "name": "end_time",
+                        "in": "query"
+                    },
+                    {
+                        "type": "number",
+                        "description": "Minimum volume filter",
+                        "name": "min_volume",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Minimum transactions filter",
+                        "name": "min_transactions",
                         "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Trader details retrieved successfully",
+                        "description": "Successful response",
                         "schema": {
                             "$ref": "#/definitions/dtos.TraderDetailResponse"
                         }
                     },
                     "400": {
-                        "description": "Invalid address format",
+                        "description": "Bad request",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -152,7 +175,7 @@
                         }
                     },
                     "500": {
-                        "description": "Failed to get trader details",
+                        "description": "Internal server error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -165,7 +188,7 @@
         },
         "/api/v1/stats": {
             "get": {
-                "description": "Returns platform-wide statistics including volume, traders, and rankings",
+                "description": "Returns platform statistics including trading volume, user count, and DEX metrics",
                 "consumes": [
                     "application/json"
                 ],
@@ -178,29 +201,27 @@
                 "summary": "Get platform statistics",
                 "parameters": [
                     {
-                        "minimum": 0,
                         "type": "integer",
-                        "description": "Start time (Unix timestamp in seconds)",
+                        "description": "Start time filter (Unix timestamp)",
                         "name": "start_time",
                         "in": "query"
                     },
                     {
-                        "minimum": 0,
                         "type": "integer",
-                        "description": "End time (Unix timestamp in seconds)",
+                        "description": "End time filter (Unix timestamp)",
                         "name": "end_time",
                         "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Statistics retrieved successfully",
+                        "description": "Successful response",
                         "schema": {
                             "$ref": "#/definitions/dtos.StatsResponse"
                         }
                     },
                     "400": {
-                        "description": "Invalid request parameters",
+                        "description": "Bad request",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -209,7 +230,7 @@
                         }
                     },
                     "500": {
-                        "description": "Failed to get statistics",
+                        "description": "Internal server error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -220,42 +241,9 @@
                 }
             }
         },
-        "/api/v1/sync": {
-            "post": {
-                "description": "Triggers blockchain data synchronization (used by cronjob)",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "sync"
-                ],
-                "summary": "Sync blockchain data",
-                "responses": {
-                    "200": {
-                        "description": "Sync completed successfully",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "500": {
-                        "description": "Sync failed",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/sync/status": {
+        "/api/v1/transactions": {
             "get": {
-                "description": "Returns current blockchain synchronization status for monitoring",
+                "description": "Returns paginated list of swap transactions with filtering and sorting options",
                 "consumes": [
                     "application/json"
                 ],
@@ -263,19 +251,81 @@
                     "application/json"
                 ],
                 "tags": [
-                    "sync"
+                    "transactions"
                 ],
-                "summary": "Get sync status",
+                "summary": "Get swap transactions",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 10,
+                        "description": "Records per page",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Start time filter (Unix timestamp)",
+                        "name": "start_time",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "End time filter (Unix timestamp)",
+                        "name": "end_time",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "timestamp",
+                            "volume_usd",
+                            "block_number"
+                        ],
+                        "type": "string",
+                        "default": "timestamp",
+                        "description": "Sort field",
+                        "name": "sort_by",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "asc",
+                            "desc"
+                        ],
+                        "type": "string",
+                        "default": "desc",
+                        "description": "Sort order",
+                        "name": "sort_order",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "Sync status retrieved successfully",
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/dtos.SwapTransactionsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request",
                         "schema": {
                             "type": "object",
-                            "additionalProperties": true
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     },
                     "500": {
-                        "description": "Failed to get sync status",
+                        "description": "Internal server error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -471,10 +521,20 @@
             "type": "object",
             "properties": {
                 "amount_in": {
+                    "description": "Raw amount",
                     "type": "string"
                 },
+                "amount_in_decimal": {
+                    "description": "Real amount (from DB)",
+                    "type": "number"
+                },
                 "amount_out": {
+                    "description": "Raw amount",
                     "type": "string"
+                },
+                "amount_out_decimal": {
+                    "description": "Real amount (from DB)",
+                    "type": "number"
                 },
                 "block_number": {
                     "type": "integer"
@@ -495,11 +555,19 @@
                 "token_in_address": {
                     "type": "string"
                 },
+                "token_in_price_usd": {
+                    "description": "Token IN price (from DB)",
+                    "type": "number"
+                },
                 "token_in_symbol": {
                     "type": "string"
                 },
                 "token_out_address": {
                     "type": "string"
+                },
+                "token_out_price_usd": {
+                    "description": "Token OUT price (from DB)",
+                    "type": "number"
                 },
                 "token_out_symbol": {
                     "type": "string"
@@ -509,6 +577,26 @@
                 },
                 "volume_usd": {
                     "type": "number"
+                }
+            }
+        },
+        "dtos.SwapTransactionsResponse": {
+            "type": "object",
+            "properties": {
+                "end_time": {
+                    "type": "integer"
+                },
+                "pagination": {
+                    "$ref": "#/definitions/dtos.PaginationInfo"
+                },
+                "start_time": {
+                    "type": "integer"
+                },
+                "transactions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dtos.SwapTransactionDTO"
+                    }
                 }
             }
         },

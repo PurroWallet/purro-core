@@ -132,3 +132,25 @@ type SwapVolumePagination struct {
 	HasNext      bool `json:"has_next"`      // Whether there are more pages
 	HasPrev      bool `json:"has_prev"`      // Whether there are previous pages
 }
+
+// ====================
+// Swap Transactions API DTOs
+// ====================
+
+// SwapTransactionsRequest represents request parameters for swap transactions API
+type SwapTransactionsRequest struct {
+	Page      int    `json:"page"`                     // Page number (default: 1)
+	Limit     int    `json:"limit"`                    // Records per page (default: 10, max: 100)
+	StartTime int64  `json:"start_time,omitempty"`     // Unix timestamp start time
+	EndTime   int64  `json:"end_time,omitempty"`       // Unix timestamp end time
+	SortBy    string `json:"sort_by,omitempty"`        // Field to sort by: timestamp, volume_usd, block_number (default: timestamp)
+	SortOrder string `json:"sort_order,omitempty"`     // Sort order: asc, desc (default: desc)
+}
+
+// SwapTransactionsResponse represents the complete swap transactions response
+type SwapTransactionsResponse struct {
+	Transactions []SwapTransactionDTO `json:"transactions"`
+	Pagination   PaginationInfo       `json:"pagination"`
+	StartTime    int64                `json:"start_time"`
+	EndTime      int64                `json:"end_time"`
+}
