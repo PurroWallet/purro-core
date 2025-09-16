@@ -53,6 +53,7 @@ type BlockchainConfig struct {
 	RootPrivateKey   string
 	TransactionRetry int
 	RPCTimeout       time.Duration
+	EncryptionKey    string
 }
 
 // LoadConfig loads configuration from the .env file
@@ -99,6 +100,7 @@ func LoadConfig(filePath string) (*Config, error) {
 		RootPrivateKey:   getEnv("BLOCKCHAIN_ROOT_PRIVATE_KEY", ""),
 		TransactionRetry: getEnvAsInt("BLOCKCHAIN_TX_RETRY", 3),
 		RPCTimeout:       getEnvAsDuration("BLOCKCHAIN_RPC_TIMEOUT", 30*time.Second),
+		EncryptionKey:    getEnv("TRADING_BOT_ENCRYPTION_KEY", "default-encryption-key-change-in-production"),
 	}
 
 	return &Config{

@@ -61,10 +61,7 @@ func main() {
 	wsService := service.NewWebSocketService()
 
 	// Create trading bot service
-	encryptionKey := os.Getenv("TRADING_BOT_ENCRYPTION_KEY")
-	if encryptionKey == "" {
-		encryptionKey = "default-encryption-key-change-in-production"
-	}
+	encryptionKey := cfg.Blockchain.EncryptionKey
 	tradingBotService := service.NewTradingBotService(encryptionKey, wsService, cfg)
 
 	// Create bot swap service
