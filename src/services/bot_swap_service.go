@@ -433,19 +433,22 @@ func (s *BotSwapService) generateRandomSwapPlans(ctx context.Context, bots []*mo
 	var plans []*RandomSwapPlan
 	sessionStart := time.Now()
 
-	// Adjust session duration based on number of bots to ensure total execution time is about 10 seconds for 5 bots
-	totalTimeTarget := 10 * time.Second // Target total execution time
+	// Get session timing from config
+	config := s.configService.GetConfig()
+
+	// Adjust session duration based on number of bots using configurable target time
+	totalTimeTarget := time.Duration(config.SessionTargetSeconds) * time.Second
 	botCount := len(bots)
 
-	// If we have 5 or fewer bots, use a fixed small duration
+	// If we have configured max bots or fewer, use a fixed small duration
 	var sessionDuration time.Duration
-	if botCount <= 5 {
-		// For 5 bots to finish in 10 seconds, they need to be spread over ~8 seconds
-		// This leaves ~2 seconds for processing overhead
-		sessionDuration = 8 * time.Second
+	if botCount <= config.MaxBotsPerSession {
+		// For max bots to finish in target time, they need to be spread over ~80% of target
+		// This leaves ~20% for processing overhead
+		sessionDuration = time.Duration(float64(totalTimeTarget) * 0.8)
 	} else {
 		// For more bots, scale based on bot count but keep it reasonable
-		sessionDuration = time.Duration(float64(totalTimeTarget) * 0.8 * float64(botCount) / 5.0)
+		sessionDuration = time.Duration(float64(totalTimeTarget) * 0.8 * float64(botCount) / float64(config.MaxBotsPerSession))
 	}
 
 	sessionEnd := sessionStart.Add(sessionDuration)
@@ -591,11 +594,11 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 		return "", "", 0, "no_holdings"
 	}
 
-	// All possible tokens for swapping
+	// All possible target tokens for swapping (excluding WHYPE as it's now intermediary only)
 	allTokens := []string{
 		"0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb", // USD₮0
 		"0xf2E6a23B1aA09565FDb3a77AF7772709De3f4F95", // LILLY
-		constants.WHYPE_ADDRESS,                      // WHYPE
+		constants.NATIVE_HYPE,                        // HYPE (as target)
 	}
 
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
@@ -635,7 +638,7 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 	}
 
 	// Step 2: Enhanced gas fee reservation calculation
-	minHypeReserve := calculateDynamicGasReserve(botBalance)
+	minHypeReserve := s.calculateDynamicGasReserve(botBalance)
 	var hypeBalance float64
 	var whypeBalance float64
 
@@ -655,8 +658,9 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 	log.Printf("   Total HYPE value: %.6f", totalHypeValue)
 	log.Printf("   Gas reserve needed: %.6f", minHypeReserve)
 
-	// Step 3: Strategy 1 - Swap largest non-HYPE holding (80% chance if available)
-	if largestHolding != nil && largestHolding.TokenAddress != constants.WHYPE_ADDRESS && rng.Float64() < 0.8 {
+	// Step 3: Strategy 1 - Swap largest non-HYPE holding (configurable chance if available)
+	config := s.configService.GetConfig()
+	if largestHolding != nil && largestHolding.TokenAddress != constants.WHYPE_ADDRESS && rng.Float64() < config.MaxSwapPercentHype {
 		fromToken := largestHolding.TokenAddress
 		availableTargets := getAvailableTargets(fromToken)
 
@@ -667,7 +671,7 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 			toToken := availableTargets[rng.Intn(len(availableTargets))]
 
 			// Calculate optimal swap amount with improved logic
-			amount := calculateOptimalSwapAmount(largestHolding.Balance, largestHolding.Symbol, "largest_holding")
+			amount := s.calculateOptimalSwapAmount(largestHolding.Balance, largestHolding.Symbol, "largest_holding")
 
 			// Double check for self-swap
 			if strings.EqualFold(fromToken, toToken) {
@@ -679,14 +683,14 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 		}
 	}
 
-	// Step 4: Strategy 2 - Diversify WHYPE but preserve gas fees
-	if totalHypeValue > minHypeReserve && whypeBalance > 0 {
+	// Step 4: Strategy 2 - Swap HYPE to other tokens (HYPE will be auto-wrapped to WHYPE)
+	if totalHypeValue > minHypeReserve && hypeBalance > 0 {
 		// Calculate safe amount to swap (preserve gas reserve)
 		availableToSwap := totalHypeValue - minHypeReserve
-		maxSwappableWHYPE := math.Min(availableToSwap, whypeBalance)
+		maxSwappableHYPE := math.Min(availableToSwap, hypeBalance)
 
-		if maxSwappableWHYPE > 0.001 { // Minimum viable swap
-			fromToken := constants.WHYPE_ADDRESS
+		if maxSwappableHYPE > 0.001 { // Minimum viable swap
+			fromToken := constants.NATIVE_HYPE
 			availableTargets := getAvailableTargets(fromToken)
 
 			// Skip if no valid targets
@@ -696,84 +700,77 @@ func (s *BotSwapService) selectOptimalSwapPair(holdings []*TokenHolding, botBala
 				toToken := availableTargets[rng.Intn(len(availableTargets))]
 
 				// Use improved amount calculation
-				amount := calculateOptimalSwapAmount(maxSwappableWHYPE, "WHYPE", "whype_diversification")
+				amount := s.calculateOptimalSwapAmount(maxSwappableHYPE, "HYPE", "hype_diversification")
 
 				// Ensure we don't exceed available balance
-				if amount > maxSwappableWHYPE {
-					amount = maxSwappableWHYPE
+				if amount > maxSwappableHYPE {
+					amount = maxSwappableHYPE
 				}
 
 				// Double check for self-swap
 				if strings.EqualFold(fromToken, toToken) {
-					log.Printf("⚠️ Prevented self-swap in whype_diversification strategy: %s → %s", fromToken, toToken)
+					log.Printf("⚠️ Prevented self-swap in hype_diversification strategy: %s → %s", fromToken, toToken)
 					// Skip to next strategy
 				} else if amount < 0.001 {
 					// Skip if amount is too small
 					// Amount too small, continue to next strategy
 				} else {
-					return fromToken, toToken, amount, "whype_diversification"
+					return fromToken, toToken, amount, "hype_diversification"
 				}
 			}
 		}
 	}
 
-	// Step 5: Fallback - Emergency small swap if no other options
-	if whypeBalance > 0.002 { // Very small emergency swap
-		fromToken := constants.WHYPE_ADDRESS
-		availableTargets := getAvailableTargets(fromToken)
+	// Step 5: Strategy 3 - Other tokens to HYPE (will auto-unwrap WHYPE to HYPE)
+	for _, holding := range holdings {
+		// Skip HYPE and WHYPE tokens
+		if holding.TokenAddress == constants.NATIVE_HYPE || holding.TokenAddress == constants.WHYPE_ADDRESS {
+			continue
+		}
 
-		if len(availableTargets) > 0 {
-			toToken := availableTargets[rng.Intn(len(availableTargets))]
-			amount := 0.001 // Fixed small amount
+		// Only consider tokens with sufficient balance
+		if holding.Balance > 0.001 {
+			fromToken := holding.TokenAddress
+			toToken := constants.NATIVE_HYPE // Target HYPE
 
-			// Double check for self-swap
-			if strings.EqualFold(fromToken, toToken) {
-				log.Printf("⚠️ Prevented self-swap in emergency_swap strategy: %s → %s", fromToken, toToken)
-				// Skip to next strategy
-			} else {
-				return fromToken, toToken, amount, "emergency_swap"
+			// Calculate amount to swap (smaller percentage for diversification)
+			amount := s.calculateOptimalSwapAmount(holding.Balance, holding.Symbol, "token_to_hype")
+
+			// Ensure we have a viable swap amount
+			if amount > 0.0001 {
+				return fromToken, toToken, amount, "token_to_hype"
 			}
 		}
 	}
 
-	// Final fallback - If we get here, we need to return a DIFFERENT token pair
-	// Use the first available non-WHYPE token as target
-	if len(allTokens) >= 2 {
-		fromToken := constants.WHYPE_ADDRESS
-		availableTargets := getAvailableTargets(fromToken)
-		if len(availableTargets) > 0 {
-			toToken := availableTargets[0] // Take first available different token
-
-			// Double check that fromToken and toToken are different
-			if strings.EqualFold(fromToken, toToken) {
-				log.Printf("⚠️ Prevented self-swap: %s → %s", fromToken, toToken)
-				return "", "", 0, "no_valid_pair"
-			}
-
-			return fromToken, toToken, 0.001, "no_suitable_swap"
-		}
-	}
+	// Final fallback - If we still can't find a swap, return no swap
+	log.Printf("⚠️ No valid swap pair found after all strategies")
 
 	// If we still can't find different tokens, return no swap (should not happen)
 	return "", "", 0, "no_valid_pair"
 }
 
-// calculateDynamicGasReserve calculates gas reserve based on bot balance
-func calculateDynamicGasReserve(botBalance float64) float64 {
-	// Adaptive gas reserve based on wallet balance
-	if botBalance >= 0.1 {
-		return 0.005 // Standard reserve for well-funded bots
-	} else if botBalance >= 0.05 {
-		return 0.003 // Reduced reserve for medium bots
-	} else if botBalance >= 0.01 {
-		return 0.002 // Minimal reserve for low-balance bots
+// calculateDynamicGasReserve calculates gas reserve based on bot balance using TradingConfig
+func (s *BotSwapService) calculateDynamicGasReserve(botBalance float64) float64 {
+	config := s.configService.GetConfig()
+
+	// Use configurable gas reserve based on wallet balance and network conditions
+	if botBalance >= config.WellFundedThreshold {
+		return config.GasReserveWellFunded
+	} else if botBalance >= config.MediumThreshold {
+		return config.GasReserveMedium
+	} else if botBalance >= config.LowThreshold {
+		return config.GasReserveLow
 	} else {
-		return 0.001 // Emergency reserve for very low balance
+		return config.GasReserveEmergency
 	}
 }
 
 // calculateOptimalSwapAmount calculates the optimal amount to swap based on balance and context
-func calculateOptimalSwapAmount(balance float64, tokenSymbol string, strategy string) float64 {
+func (s *BotSwapService) calculateOptimalSwapAmount(balance float64, tokenSymbol string, strategy string) float64 {
+	// Get config for limits
+	config := s.configService.GetConfig()
+
 	// Define minimum swap thresholds based on token type
 	var minAmount float64
 	var maxPercentage float64
@@ -781,29 +778,32 @@ func calculateOptimalSwapAmount(balance float64, tokenSymbol string, strategy st
 	switch tokenSymbol {
 	case "HYPE", "WHYPE":
 		minAmount = 0.001   // 0.001 HYPE minimum (~$0.0001 at $0.12)
-		maxPercentage = 0.8 // Max 80% for native tokens (preserve for gas)
+		maxPercentage = config.MaxSwapPercentHype // Configurable max for native tokens
 	case "LILLY":
 		minAmount = 1.0     // 1.0 LILLY minimum
-		maxPercentage = 0.9 // Can swap up to 90% of ERC20 tokens
+		maxPercentage = config.MaxSwapPercentTokens // Configurable max for ERC20 tokens
 	case "USD₮0":
 		minAmount = 0.1 // 0.1 USD₮0 minimum
-		maxPercentage = 0.9
+		maxPercentage = config.MaxSwapPercentTokens
 	default:
 		minAmount = 0.001 // Conservative default
-		maxPercentage = 0.8
+		maxPercentage = config.MaxSwapPercentTokens
 	}
 
-	// Calculate percentage based on strategy
+	// Calculate percentage based on strategy using configurable values
 	var swapPercentage float64
 	switch strategy {
 	case "largest_holding":
-		swapPercentage = 0.6 + rand.Float64()*0.3 // 60-90%
-	case "whype_diversification":
-		swapPercentage = 0.3 + rand.Float64()*0.4 // 30-70%
+		// Use configurable largest holding percentage with some randomness
+		swapPercentage = config.LargestHoldingSwapPercent + (rand.Float64()-0.5)*0.1 // ±5% variation
+	case "hype_diversification":
+		swapPercentage = 0.3 + rand.Float64()*0.4 // 30-70% (keep existing logic)
+	case "token_to_hype":
+		swapPercentage = 0.4 + rand.Float64()*0.3 // 40-70% (keep existing logic)
 	case "emergency_swap":
-		swapPercentage = 0.1 + rand.Float64()*0.2 // 10-30%
+		swapPercentage = 0.1 + rand.Float64()*0.2 // 10-30% (keep existing logic)
 	default:
-		swapPercentage = 0.5 + rand.Float64()*0.3 // 50-80%
+		swapPercentage = 0.5 + rand.Float64()*0.3 // 50-80% (keep existing logic)
 	}
 
 	// Apply max percentage limit

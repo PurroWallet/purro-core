@@ -195,6 +195,29 @@ type TradingConfig struct {
 	DefaultMinBalanceThreshold float64 `gorm:"type:decimal(20,8);default:0.01" json:"default_min_balance_threshold"` // Default threshold for sessions
 	MaxBotsPerSession          int     `gorm:"default:5" json:"max_bots_per_session"`                                // Maximum bots per trading session
 
+	// Gas Reserve Settings
+	GasReserveWellFunded float64 `gorm:"type:decimal(20,8);default:0.003" json:"gas_reserve_well_funded"` // Gas reserve for well-funded bots (>= 0.1)
+	GasReserveMedium     float64 `gorm:"type:decimal(20,8);default:0.002" json:"gas_reserve_medium"`      // Gas reserve for medium bots (>= 0.05)
+	GasReserveLow        float64 `gorm:"type:decimal(20,8);default:0.0015" json:"gas_reserve_low"`        // Gas reserve for low balance bots (>= 0.01)
+	GasReserveEmergency  float64 `gorm:"type:decimal(20,8);default:0.001" json:"gas_reserve_emergency"`   // Emergency gas reserve for very low balance
+
+	// Balance Thresholds
+	WellFundedThreshold float64 `gorm:"type:decimal(20,8);default:0.1" json:"well_funded_threshold"`   // Threshold for well-funded classification
+	MediumThreshold     float64 `gorm:"type:decimal(20,8);default:0.05" json:"medium_threshold"`       // Threshold for medium-funded classification
+	LowThreshold        float64 `gorm:"type:decimal(20,8);default:0.01" json:"low_threshold"`          // Threshold for low-funded classification
+
+	// Swap Percentages
+	MaxSwapPercentHype         float64 `gorm:"type:decimal(4,2);default:0.8" json:"max_swap_percent_hype"`         // Max % of HYPE to swap (80%)
+	MaxSwapPercentTokens       float64 `gorm:"type:decimal(4,2);default:0.9" json:"max_swap_percent_tokens"`       // Max % of tokens to swap (90%)
+	LargestHoldingSwapPercent  float64 `gorm:"type:decimal(4,2);default:0.75" json:"largest_holding_swap_percent"`  // Average swap % for largest holding (75%)
+
+	// Session Timing
+	SessionTargetSeconds int `gorm:"default:10" json:"session_target_seconds"` // Target session duration in seconds
+
+	// Wait Times
+	WrapConfirmationMs int `gorm:"default:3000" json:"wrap_confirmation_ms"` // Wait time after wrap operations (ms)
+	SwapConfirmationMs int `gorm:"default:5000" json:"swap_confirmation_ms"` // Wait time after swap operations (ms)
+
 	// Timestamps
 	UpdatedAt int64 `gorm:"autoUpdateTime:milli" json:"updated_at"`
 	CreatedAt int64 `gorm:"autoCreateTime:milli" json:"created_at"`
