@@ -558,19 +558,19 @@ func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, in
 		}, nil
 	}
 
-	// Step 0.5: Auto-wrap HYPE to WHYPE if needed before swap
+	// Step 0.5: Auto-wrap HYPE to WHYPE if needed before swap (wrap only exact amount needed)
 	actualInputToken := inputToken
 	actualOutputToken := outputToken
 
 	if isInputHype && !isOutputWhype {
-
-		// Convert amount to wei
+		// Convert exact swap amount to wei (no need to wrap more than needed)
 		amountWei := new(big.Int)
 		amountFloat := new(big.Float).SetFloat64(amount)
 		amountFloat.Mul(amountFloat, new(big.Float).SetFloat64(1e18))
 		amountFloat.Int(amountWei)
 
-		// Wrap HYPE to WHYPE
+		// Wrap only the exact amount needed for this swap
+		log.Printf("🔄 Wrapping exact amount needed: %.6f HYPE → WHYPE", amount)
 		_, err := s.WrapHYPE(ctx, wallet, privateKey, amountWei)
 		if err != nil {
 			return &dtos.TestSwapResponse{
@@ -742,11 +742,12 @@ func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, in
 
 	// Step 9.5: Post-swap unwrap if needed (for token → HYPE conversions)
 	if needsUnwrapAtEnd {
+		log.Printf("🔄 Post-swap unwrap needed: WHYPE → HYPE")
 
 		// Wait a bit for swap transaction to confirm before unwrapping
 		time.Sleep(5 * time.Second)
 
-		// Parse the amount to unwrap from the quote response
+		// Parse the amount to unwrap from the quote response (exact amount received)
 		whypeAmountToUnwrap, success := new(big.Int).SetString(quote.AmountOut, 10)
 		if !success {
 			// Try to parse as float and convert to wei
@@ -764,7 +765,10 @@ func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, in
 			whypeFloat.Int(whypeAmountToUnwrap)
 		}
 
-		// Unwrap WHYPE to HYPE
+		// Unwrap all received WHYPE to HYPE (1:1 ratio)
+		whypeAmountFloat := new(big.Float).Quo(new(big.Float).SetInt(whypeAmountToUnwrap), new(big.Float).SetFloat64(1e18))
+		log.Printf("🔄 Unwrapping received WHYPE: %.6f WHYPE → HYPE", whypeAmountFloat)
+
 		unwrapTxHash, err := s.UnwrapWHYPE(ctx, wallet, privateKey, whypeAmountToUnwrap)
 		if err != nil {
 			return &dtos.TestSwapResponse{
@@ -775,6 +779,7 @@ func (s *LiquidSwapService) ExecuteSwapFromPlatformQuote(ctx context.Context, in
 		}
 
 		finalTxHash = unwrapTxHash // Use unwrap tx as the final transaction
+		log.Printf("✅ Unwrap completed: %s", unwrapTxHash)
 		// finalToAmount stays the same since it's 1:1 ratio
 	}
 
