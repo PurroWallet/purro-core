@@ -1,9 +1,11 @@
 package config
 
 import (
+	"os"
+	"strconv"
 	"time"
 
-	"gopkg.in/ini.v1"
+	"github.com/joho/godotenv"
 )
 
 type Config struct {
@@ -11,6 +13,7 @@ type Config struct {
 	Database    DatabaseConfig
 	ExternalAPI ExternalAPIConfig
 	TokenPrice  TokenPriceConfig
+	Blockchain  BlockchainConfig
 }
 
 type AppConfig struct {
@@ -43,41 +46,61 @@ type TokenPriceConfig struct {
 	ImportInterval time.Duration
 }
 
-// LoadConfig loads configuration from the app.ini file
+type BlockchainConfig struct {
+	RPCURL           string
+	ChainID          int64
+	GasPriceGwei     int
+	RootPrivateKey   string
+	TransactionRetry int
+	RPCTimeout       time.Duration
+	EncryptionKey    string
+}
+
+// LoadConfig loads configuration from the .env file
 func LoadConfig(filePath string) (*Config, error) {
-	cfg, err := ini.Load(filePath)
+	err := godotenv.Load()
 	if err != nil {
 		return nil, err
 	}
 
 	appConfig := AppConfig{
-		Name:    cfg.Section("app").Key("name").String(),
-		Version: cfg.Section("app").Key("version").String(),
-		Port:    cfg.Section("app").Key("port").String(),
-		Debug:   cfg.Section("app").Key("debug").MustBool(false),
+		Name:    getEnv("APP_NAME", ""),
+		Version: getEnv("APP_VERSION", ""),
+		Port:    getEnv("APP_PORT", "8080"),
+		Debug:   getEnvAsBool("APP_DEBUG", false),
 	}
 
 	dbConfig := DatabaseConfig{
-		Host:            cfg.Section("database").Key("host").String(),
-		Port:            cfg.Section("database").Key("port").String(),
-		User:            cfg.Section("database").Key("user").String(),
-		Password:        cfg.Section("database").Key("password").String(),
-		Database:        cfg.Section("database").Key("database").String(), // Changed from dbname
-		SSLMode:         cfg.Section("database").Key("sslmode").String(),
-		MaxIdleConns:    cfg.Section("database").Key("max_idle_conns").MustInt(10),
-		MaxOpenConns:    cfg.Section("database").Key("max_open_conns").MustInt(100),
-		ConnMaxLifetime: cfg.Section("database").Key("conn_max_lifetime").MustDuration(time.Hour),
+		Host:            getEnv("DB_HOST", "localhost"),
+		Port:            getEnv("DB_PORT", "5432"),
+		User:            getEnv("DB_USER", ""),
+		Password:        getEnv("DB_PASSWORD", ""),
+		Database:        getEnv("DB_DATABASE", ""),
+		SSLMode:         getEnv("DB_SSLMODE", "disable"),
+		MaxIdleConns:    getEnvAsInt("DB_MAX_IDLE_CONNS", 10),
+		MaxOpenConns:    getEnvAsInt("DB_MAX_OPEN_CONNS", 100),
+		ConnMaxLifetime: getEnvAsDuration("DB_CONN_MAX_LIFETIME", time.Hour),
 	}
 
 	externalAPIConfig := ExternalAPIConfig{
-		BaseURL: cfg.Section("external_api").Key("base_url").String(),
-		Timeout: cfg.Section("external_api").Key("timeout").MustDuration(30 * time.Second),
-		APIKey:  cfg.Section("external_api").Key("api_key").String(),
+		BaseURL: getEnv("EXTERNAL_API_BASE_URL", ""),
+		Timeout: getEnvAsDuration("EXTERNAL_API_TIMEOUT", 30*time.Second),
+		APIKey:  getEnv("EXTERNAL_API_KEY", ""),
 	}
 
 	tokenPriceConfig := TokenPriceConfig{
-		CleanupDays:    cfg.Section("token_price").Key("cleanup_days").MustInt(90),
-		ImportInterval: cfg.Section("token_price").Key("import_interval").MustDuration(time.Hour),
+		CleanupDays:    getEnvAsInt("TOKEN_PRICE_CLEANUP_DAYS", 90),
+		ImportInterval: getEnvAsDuration("TOKEN_PRICE_IMPORT_INTERVAL", time.Hour),
+	}
+
+	blockchainConfig := BlockchainConfig{
+		RPCURL:           getEnv("BLOCKCHAIN_RPC_URL", "https://rpc.hyperliquid-testnet.xyz/evm"),
+		ChainID:          getEnvAsInt64("BLOCKCHAIN_CHAIN_ID", 998),
+		GasPriceGwei:     getEnvAsInt("BLOCKCHAIN_GAS_PRICE_GWEI", 20),
+		RootPrivateKey:   getEnv("BLOCKCHAIN_ROOT_PRIVATE_KEY", ""),
+		TransactionRetry: getEnvAsInt("BLOCKCHAIN_TX_RETRY", 3),
+		RPCTimeout:       getEnvAsDuration("BLOCKCHAIN_RPC_TIMEOUT", 30*time.Second),
+		EncryptionKey:    getEnv("TRADING_BOT_ENCRYPTION_KEY", "default-encryption-key-change-in-production"),
 	}
 
 	return &Config{
@@ -85,5 +108,50 @@ func LoadConfig(filePath string) (*Config, error) {
 		Database:    dbConfig,
 		ExternalAPI: externalAPIConfig,
 		TokenPrice:  tokenPriceConfig,
+		Blockchain:  blockchainConfig,
 	}, nil
+}
+
+// Helper functions for environment variables
+func getEnv(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func getEnvAsInt(key string, fallback int) int {
+	if value := os.Getenv(key); value != "" {
+		if intValue, err := strconv.Atoi(value); err == nil {
+			return intValue
+		}
+	}
+	return fallback
+}
+
+func getEnvAsInt64(key string, fallback int64) int64 {
+	if value := os.Getenv(key); value != "" {
+		if intValue, err := strconv.ParseInt(value, 10, 64); err == nil {
+			return intValue
+		}
+	}
+	return fallback
+}
+
+func getEnvAsBool(key string, fallback bool) bool {
+	if value := os.Getenv(key); value != "" {
+		if boolValue, err := strconv.ParseBool(value); err == nil {
+			return boolValue
+		}
+	}
+	return fallback
+}
+
+func getEnvAsDuration(key string, fallback time.Duration) time.Duration {
+	if value := os.Getenv(key); value != "" {
+		if duration, err := time.ParseDuration(value); err == nil {
+			return duration
+		}
+	}
+	return fallback
 }

@@ -6,7 +6,6 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/purro-wallet/purro-core/src/constants"
 	"github.com/purro-wallet/purro-core/src/dtos"
@@ -16,13 +15,6 @@ import (
 // DirectSwapVolumeService calculates swap volume directly from Etherscan without database
 type DirectSwapVolumeService struct {
 	etherscanAPI *api.EtherscanAPI
-}
-
-// NewDirectSwapVolumeService creates a new DirectSwapVolumeService
-func NewDirectSwapVolumeService(etherscanAPI *api.EtherscanAPI) *DirectSwapVolumeService {
-	return &DirectSwapVolumeService{
-		etherscanAPI: etherscanAPI,
-	}
 }
 
 // GetSwapVolumeDirect gets swap volume directly from Etherscan with pagination
@@ -50,15 +42,11 @@ func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *
 		fromBlock = currentBlock - 14000 // ~7d worth of blocks
 	}
 
-	fmt.Printf("Getting token transfers from block %d to %d\n", fromBlock, currentBlock)
-
 	// Get token transfer events
 	transfers, err := s.etherscanAPI.GetTokenTransferEvents(req.Address, fromBlock, currentBlock)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get token transfers: %w", err)
 	}
-
-	fmt.Printf("Retrieved %d token transfers\n", len(transfers.Result))
 
 	// Analyze transfers for swap patterns
 	swapGroups := s.analyzeTransfersForSwaps(transfers.Result)
@@ -70,8 +58,6 @@ func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *
 			allSwaps = append(allSwaps, *swap)
 		}
 	}
-	fmt.Printf("Detected %d total swaps\n", len(allSwaps))
-
 	// Apply pagination
 	totalRecords := len(allSwaps)
 	startIdx := (req.Page - 1) * req.Limit
@@ -115,32 +101,6 @@ func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *
 			HasNext:      pagination.HasNext,
 			HasPrev:      pagination.HasPrev,
 		},
-	}, nil
-}
-
-// GetSwapVolumeDetailDirect gets detailed swap volume without pagination
-func (s *DirectSwapVolumeService) GetSwapVolumeDetailDirect(ctx context.Context, address string, timeframe string) (*dtos.SwapVolumeResponse, error) {
-	// Create request for full data
-	req := &dtos.SwapVolumeRequest{
-		Address:   address,
-		Timeframe: timeframe,
-		Page:      1,
-		Limit:     10000, // Get all data
-	}
-
-	result, err := s.GetSwapVolumeDirect(ctx, req)
-	if err != nil {
-		return nil, err
-	}
-
-	// Return only summary and breakdown for detail view
-	return &dtos.SwapVolumeResponse{
-		Address:      result.Address,
-		Timeframe:    result.Timeframe,
-		Summary:      result.Summary,
-		Breakdown:    result.Breakdown,
-		Transactions: []dtos.SwapTransactionDTO{}, // No transactions in detail view
-		Pagination:   dtos.SwapVolumePagination{},
 	}, nil
 }
 
@@ -192,19 +152,23 @@ func (s *DirectSwapVolumeService) detectSwapFromTransfers(transfers []dtos.Token
 		dexRouter, _ := constants.GetDEXRouter(tokenIn.To)
 
 		return &dtos.SwapTransactionDTO{
-			Hash:            txHash,
-			BlockNumber:     blockNum,
-			UserAddress:     userAddress,
-			DEXAddress:      tokenIn.To,
-			DEXName:         dexRouter.Name,
-			TokenInAddress:  tokenIn.ContractAddress,
-			TokenOutAddress: tokenOut.ContractAddress,
-			TokenInSymbol:   tokenIn.TokenSymbol,
-			TokenOutSymbol:  tokenOut.TokenSymbol,
-			AmountIn:        tokenIn.Value,
-			AmountOut:       tokenOut.Value,
-			VolumeUSD:       s.estimateVolumeUSD(tokenIn, tokenOut),
-			Timestamp:       time.Unix(timestamp, 0),
+			Hash:             txHash,
+			BlockNumber:      blockNum,
+			UserAddress:      userAddress,
+			DEXAddress:       tokenIn.To,
+			DEXName:          dexRouter.Name,
+			TokenInAddress:   tokenIn.ContractAddress,
+			TokenOutAddress:  tokenOut.ContractAddress,
+			TokenInSymbol:    tokenIn.TokenSymbol,
+			TokenOutSymbol:   tokenOut.TokenSymbol,
+			AmountIn:         tokenIn.Value,
+			AmountOut:        tokenOut.Value,
+			AmountInDecimal:  0, // Not used in direct swap service
+			AmountOutDecimal: 0, // Not used in direct swap service
+			TokenInPriceUSD:  0, // Not used in direct swap service
+			TokenOutPriceUSD: 0, // Not used in direct swap service
+			VolumeUSD:        s.estimateVolumeUSD(tokenIn, tokenOut),
+			Timestamp:        timestamp, // Use Unix timestamp directly
 		}
 	}
 

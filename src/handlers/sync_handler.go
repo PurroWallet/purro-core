@@ -10,11 +10,11 @@ import (
 
 // SyncHandler handles blockchain sync-related HTTP requests
 type SyncHandler struct {
-	syncService *service.BlockchainSyncService
+	syncService *service.NewAggregatorSyncService
 }
 
 // NewSyncHandler creates a new SyncHandler
-func NewSyncHandler(syncService *service.BlockchainSyncService) *SyncHandler {
+func NewSyncHandler(syncService *service.NewAggregatorSyncService) *SyncHandler {
 	return &SyncHandler{
 		syncService: syncService,
 	}
@@ -30,23 +30,21 @@ func (h *SyncHandler) RegisterRoutes(router *mux.Router) {
 }
 
 // SyncBlockchainData handles POST /sync
-// This will be called by cronjob every minute
 func (h *SyncHandler) SyncBlockchainData(w http.ResponseWriter, r *http.Request) {
-	// Execute sync
-	err := h.syncService.SyncBlockchainData(r.Context())
+	// Execute aggregator sync
+	err := h.syncService.SyncAggregatorData(r.Context())
 	if err != nil {
-		utils.RespondWithError(w, http.StatusInternalServerError, "Sync failed: "+err.Error())
+		utils.RespondWithError(w, http.StatusInternalServerError, "Aggregator sync failed: "+err.Error())
 		return
 	}
 
 	utils.RespondWithJSON(w, http.StatusOK, map[string]interface{}{
-		"message": "Blockchain sync completed successfully",
+		"message": "Aggregator sync completed successfully",
 		"status":  "success",
 	})
 }
 
 // GetSyncStatus handles GET /sync/status
-// Returns current sync status for monitoring
 func (h *SyncHandler) GetSyncStatus(w http.ResponseWriter, r *http.Request) {
 	status, err := h.syncService.GetSyncStatus(r.Context())
 	if err != nil {

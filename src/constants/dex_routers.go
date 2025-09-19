@@ -2,6 +2,26 @@ package constants
 
 import "strings"
 
+// New aggregator configuration for sync logic
+const (
+	AGGREGATOR_ADDRESS = "0x744489Ee3d540777A66f2cf297479745e0852f7A"
+	AGGREGATOR_NAME    = "LiquidSwap"
+	FEE_RECIPIENT      = "0x490BF4E4425092382612aE7f88D5D98b5029C1aF"
+	SYNC_START_BLOCK   = 11100330
+
+	// Token addresses
+	WHYPE_ADDRESS = "0x5555555555555555555555555555555555555555" // Wrapped HYPE
+	NATIVE_HYPE   = "0x0000000000000000000000000000000000000000" // Native HYPE
+
+	// ERC20 Transfer event signature: Transfer(address,address,uint256)
+	ERC20_TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+
+	// LiquidSwap API and contract info
+	LIQUIDSWAP_API_URL      = "https://api.liqd.ag"
+	LIQUIDSWAP_ROUTER       = "0x744489Ee3d540777A66f2cf297479745e0852f7A"
+	LIQUIDSWAP_PARTNER_CODE = "PURRO"
+)
+
 // DEXRouter represents a DEX router configuration
 type DEXRouter struct {
 	Name    string
@@ -12,6 +32,14 @@ type DEXRouter struct {
 
 // HyperEVMDEXRouters contains all known DEX routers on HyperEVM
 var HyperEVMDEXRouters = []DEXRouter{
+	// LiquidSwap Aggregator
+	{
+		Name:    "LiquidSwap",
+		Address: LIQUIDSWAP_ROUTER,
+		Version: "v1",
+		DocsURL: "https://docs.liqd.ag/liquidswap-integration/execution",
+	},
+
 	// WOWMAX DEX Aggregator
 	{
 		Name:    "WOWMAX DEX Aggregator",

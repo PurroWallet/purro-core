@@ -10,16 +10,28 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
+	_ "github.com/purro-wallet/purro-core/docs"
 	"github.com/purro-wallet/purro-core/src/config"
 	handler "github.com/purro-wallet/purro-core/src/handlers"
 	"github.com/purro-wallet/purro-core/src/infrastructure/api"
 	"github.com/purro-wallet/purro-core/src/infrastructure/database"
 	service "github.com/purro-wallet/purro-core/src/services"
+	httpSwagger "github.com/swaggo/http-swagger"
 )
+
+// @title Purro Trading Aggregator API
+// @version 1.0
+// @description API for trading leaderboard, blockchain synchronization, and trader analytics
+// @termsOfService http://swagger.io/terms/
+
+// @contact.name Purro Wallet Team
+
+// @host
+// @BasePath /
 
 func main() {
 	// Load configuration from file
-	cfg, err := config.LoadConfig("src/config/app.ini")
+	cfg, err := config.LoadConfig("")
 	if err != nil {
 		log.Fatalf("Failed to load config: %v", err)
 	}
@@ -34,27 +46,78 @@ func main() {
 	log.Println("✅ Setting up services and handlers...")
 
 	// Create external APIs
-	etherscanAPI := api.NewEtherscanAPI("Z5WQGAAF4NZVUNPVVRKJ5IJHFDYP6S1ZB3")
+	etherscanAPIKeys := os.Getenv("ETHERSCAN_API_KEYS")
+	if etherscanAPIKeys == "" {
+		log.Fatalf("ETHERSCAN_API_KEYS environment variable is required")
+	}
+	etherscanAPI := api.NewEtherscanAPI(etherscanAPIKeys)
 
 	// Create services
-	blockchainSyncService := service.NewBlockchainSyncService(etherscanAPI)
+	newAggregatorSyncService := service.NewNewAggregatorSyncService(etherscanAPI)
 	databaseLeaderboardService := service.NewDatabaseLeaderboardService()
+	statsService := service.NewStatsService()
+
+	// Create WebSocket service
+	wsService := service.NewWebSocketService()
+
+	// Create trading bot service
+	encryptionKey := cfg.Blockchain.EncryptionKey
+	tradingBotService := service.NewTradingBotService(encryptionKey, wsService, cfg)
+
+	// Create bot swap service
+	botSwapService := service.NewBotSwapService(tradingBotService, wsService, cfg, database.DB)
 
 	// Create handlers
-	syncHandler := handler.NewSyncHandler(blockchainSyncService)
+	syncHandler := handler.NewSyncHandler(newAggregatorSyncService)
 	leaderboardHandler := handler.NewLeaderboardHandler(databaseLeaderboardService)
+	statsHandler := handler.NewStatsHandler(statsService)
+	tradingBotHandler := handler.NewTradingBotHandler(tradingBotService, wsService, botSwapService)
 
 	// Create router
 	r := mux.NewRouter()
 
-	// Register routes
+	// Create API v1 subrouter with /api/v1 prefix
+	apiV1 := r.PathPrefix("/api/v1").Subrouter()
+
+	// Register routes to API v1 subrouter
+	syncHandler.RegisterRoutes(apiV1)
+	leaderboardHandler.RegisterRoutes(apiV1)
+	statsHandler.RegisterRoutes(apiV1)
+	tradingBotHandler.RegisterRoutes(apiV1)
+
+	// Also register routes to root for backward compatibility
 	syncHandler.RegisterRoutes(r)
-	leaderboardHandler.RegisterRoutes(r)
+
+	// Add swagger endpoint
+	r.PathPrefix("/swagger/").Handler(httpSwagger.WrapHandler)
+
+	// Health check
+	r.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("OK"))
+	})
+
+	// Create a router with middleware
+	routerWithMiddleware := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		// Add CORS headers
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+		// Handle preflight requests
+		if req.Method == "OPTIONS" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+
+		// Continue with the request
+		r.ServeHTTP(w, req)
+	})
 
 	// Create server
 	server := &http.Server{
 		Addr:         ":8080",
-		Handler:      r, // Use the router we just created
+		Handler:      routerWithMiddleware, // Use the router with middleware
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
@@ -70,6 +133,10 @@ func main() {
 		log.Printf("   GET  /sync/status - Sync status")
 		log.Printf("   GET  /leaderboard - Trading leaderboard")
 		log.Printf("   GET  /leaderboard/trader/{address} - Trader details")
+		log.Printf("   GET  /stats - Platform statistics")
+		log.Printf("   🤖 Trading Bot API:")
+		log.Printf("   GET  /ws - WebSocket for real-time updates")
+		log.Printf("   POST /execute-random-session - Automated bot trading session")
 
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Failed to start server: %v", err)

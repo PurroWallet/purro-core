@@ -23,10 +23,13 @@ func InitDatabase(config config.DatabaseConfig) error {
 
 	var err error
 	DB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Info),
+		Logger: logger.Default.LogMode(logger.Silent), // Only show warnings and errors (including SLOW SQL)
 		NowFunc: func() time.Time {
 			return time.Now().UTC()
 		},
+		// GORM will use these callback functions to handle CreatedAt/UpdatedAt fields
+		// When fields are configured with autoCreateTime or autoUpdateTime tags,
+		// The application will use Unix timestamps instead of time.Time objects
 	})
 
 	if err != nil {
@@ -64,6 +67,11 @@ func runMigrations() error {
 		&models.SwapTransaction{},
 		&models.TokenInfo{},
 		&models.PriceHistory{},
+		// Trading bot models
+		&models.TradingWallet{},
+		&models.FundTransfer{},
+		&models.TradingConfig{},
+		&models.RootWallet{},
 	)
 
 	if err != nil {
@@ -103,6 +111,21 @@ func createCustomIndexes() error {
 		ON swap_transactions(user_address, timestamp DESC)
 	`).Error; err != nil {
 		return fmt.Errorf("failed to create user activity index: %w", err)
+	}
+
+	// Trading bot specific indexes
+	if err := DB.Exec(`
+		CREATE INDEX IF NOT EXISTS idx_trading_wallets_active 
+		ON trading_wallets(is_active)
+	`).Error; err != nil {
+		return fmt.Errorf("failed to create trading wallets scheduling index: %w", err)
+	}
+
+	if err := DB.Exec(`
+		CREATE INDEX IF NOT EXISTS idx_fund_transfers_wallet 
+		ON fund_transfers(from_address, to_address)
+	`).Error; err != nil {
+		return fmt.Errorf("failed to create fund transfers index: %w", err)
 	}
 
 	log.Println("✅ Custom database indexes created")
