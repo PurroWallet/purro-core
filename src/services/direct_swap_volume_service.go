@@ -17,13 +17,6 @@ type DirectSwapVolumeService struct {
 	etherscanAPI *api.EtherscanAPI
 }
 
-// NewDirectSwapVolumeService creates a new DirectSwapVolumeService
-func NewDirectSwapVolumeService(etherscanAPI *api.EtherscanAPI) *DirectSwapVolumeService {
-	return &DirectSwapVolumeService{
-		etherscanAPI: etherscanAPI,
-	}
-}
-
 // GetSwapVolumeDirect gets swap volume directly from Etherscan with pagination
 func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *dtos.SwapVolumeRequest) (*dtos.SwapVolumeResponse, error) {
 	// Validate inputs
@@ -111,32 +104,6 @@ func (s *DirectSwapVolumeService) GetSwapVolumeDirect(ctx context.Context, req *
 	}, nil
 }
 
-// GetSwapVolumeDetailDirect gets detailed swap volume without pagination
-func (s *DirectSwapVolumeService) GetSwapVolumeDetailDirect(ctx context.Context, address string, timeframe string) (*dtos.SwapVolumeResponse, error) {
-	// Create request for full data
-	req := &dtos.SwapVolumeRequest{
-		Address:   address,
-		Timeframe: timeframe,
-		Page:      1,
-		Limit:     10000, // Get all data
-	}
-
-	result, err := s.GetSwapVolumeDirect(ctx, req)
-	if err != nil {
-		return nil, err
-	}
-
-	// Return only summary and breakdown for detail view
-	return &dtos.SwapVolumeResponse{
-		Address:      result.Address,
-		Timeframe:    result.Timeframe,
-		Summary:      result.Summary,
-		Breakdown:    result.Breakdown,
-		Transactions: []dtos.SwapTransactionDTO{}, // No transactions in detail view
-		Pagination:   dtos.SwapVolumePagination{},
-	}, nil
-}
-
 // analyzeTransfersForSwaps detects swap transactions from token transfer patterns
 func (s *DirectSwapVolumeService) analyzeTransfersForSwaps(transfers []dtos.TokenTransferEvent) map[string][]dtos.TokenTransferEvent {
 	var swapTransfers []dtos.TokenTransferEvent
@@ -196,10 +163,10 @@ func (s *DirectSwapVolumeService) detectSwapFromTransfers(transfers []dtos.Token
 			TokenOutSymbol:   tokenOut.TokenSymbol,
 			AmountIn:         tokenIn.Value,
 			AmountOut:        tokenOut.Value,
-			AmountInDecimal:  0,  // Not used in direct swap service
-			AmountOutDecimal: 0,  // Not used in direct swap service
-			TokenInPriceUSD:  0,  // Not used in direct swap service
-			TokenOutPriceUSD: 0,  // Not used in direct swap service
+			AmountInDecimal:  0, // Not used in direct swap service
+			AmountOutDecimal: 0, // Not used in direct swap service
+			TokenInPriceUSD:  0, // Not used in direct swap service
+			TokenOutPriceUSD: 0, // Not used in direct swap service
 			VolumeUSD:        s.estimateVolumeUSD(tokenIn, tokenOut),
 			Timestamp:        timestamp, // Use Unix timestamp directly
 		}

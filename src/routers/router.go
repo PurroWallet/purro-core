@@ -11,13 +11,15 @@ import (
 type Router struct {
 	*mux.Router
 	leaderboardHandler *handler.LeaderboardHandler
+	tradingBotHandler  *handler.TradingBotHandler
 }
 
 // NewRouter creates a new Router
-func NewRouter(leaderboardHandler *handler.LeaderboardHandler) *Router {
+func NewRouter(leaderboardHandler *handler.LeaderboardHandler, tradingBotHandler *handler.TradingBotHandler) *Router {
 	r := &Router{
 		Router:             mux.NewRouter(),
 		leaderboardHandler: leaderboardHandler,
+		tradingBotHandler:  tradingBotHandler,
 	}
 
 	r.setupRoutes()
@@ -32,6 +34,11 @@ func (r *Router) setupRoutes() {
 	// Register leaderboard routes (main feature)
 	if r.leaderboardHandler != nil {
 		r.leaderboardHandler.RegisterRoutes(api)
+	}
+
+	// Register trading bot routes
+	if r.tradingBotHandler != nil {
+		r.tradingBotHandler.RegisterRoutes(api)
 	}
 
 	// Health check

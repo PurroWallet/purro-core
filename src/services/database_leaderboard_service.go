@@ -395,3 +395,117 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 		EndTime:        endTimestamp,
 	}, nil
 }
+
+// GetSwapTransactions gets swap transactions with filtering and pagination
+func (s *DatabaseLeaderboardService) GetSwapTransactions(ctx context.Context, req *dtos.SwapTransactionsRequest) (*dtos.SwapTransactionsResponse, error) {
+	// Validate and set defaults
+	if req.Page < 1 {
+		req.Page = 1
+	}
+	if req.Limit < 1 || req.Limit > 100 {
+		req.Limit = 10
+	}
+	if req.SortBy == "" {
+		req.SortBy = "timestamp"
+	}
+	if req.SortOrder == "" {
+		req.SortOrder = "desc"
+	}
+
+	// Validate sort fields
+	validSortFields := map[string]bool{
+		"timestamp":    true,
+		"volume_usd":   true,
+		"block_number": true,
+	}
+	if !validSortFields[req.SortBy] {
+		req.SortBy = "timestamp"
+	}
+	if req.SortOrder != "asc" && req.SortOrder != "desc" {
+		req.SortOrder = "desc"
+	}
+
+	// Set time range defaults
+	var startTimestamp int64 = 0
+	endTimestamp := time.Now().Add(24 * time.Hour).Unix()
+
+	if req.StartTime > 0 {
+		startTimestamp = req.StartTime
+	}
+	if req.EndTime > 0 {
+		endTimestamp = req.EndTime
+	}
+
+	// Build base query
+	query := s.db.Model(&models.SwapTransaction{})
+
+	// Apply time filters
+	if req.StartTime > 0 && req.EndTime > 0 {
+		query = query.Where("timestamp >= ? AND timestamp <= ?", req.StartTime, req.EndTime)
+	} else if req.StartTime > 0 {
+		query = query.Where("timestamp >= ?", req.StartTime)
+	} else if req.EndTime > 0 {
+		query = query.Where("timestamp <= ?", req.EndTime)
+	}
+
+	// Count total records for pagination
+	var totalCount int64
+	countQuery := query
+	countQuery.Count(&totalCount)
+
+	// Apply sorting
+	orderClause := fmt.Sprintf("%s %s", req.SortBy, req.SortOrder)
+	query = query.Order(orderClause)
+
+	// Apply pagination
+	offset := (req.Page - 1) * req.Limit
+	query = query.Offset(offset).Limit(req.Limit)
+
+	// Execute query
+	var swapTransactions []models.SwapTransaction
+	err := query.Find(&swapTransactions).Error
+	if err != nil {
+		return nil, fmt.Errorf("failed to query swap transactions: %w", err)
+	}
+
+	// Convert to DTOs
+	var transactions []dtos.SwapTransactionDTO
+	for _, swap := range swapTransactions {
+		transactions = append(transactions, dtos.SwapTransactionDTO{
+			Hash:             swap.TxHash,
+			BlockNumber:      swap.BlockNumber,
+			UserAddress:      swap.UserAddress,
+			DEXAddress:       swap.DEXRouter,
+			DEXName:          swap.DEXName,
+			TokenInAddress:   swap.FromToken,
+			TokenOutAddress:  swap.ToToken,
+			TokenInSymbol:    swap.FromSymbol,
+			TokenOutSymbol:   swap.ToSymbol,
+			AmountIn:         swap.AmountIn,
+			AmountOut:        swap.AmountOut,
+			AmountInDecimal:  swap.AmountInDecimal,
+			AmountOutDecimal: swap.AmountOutDecimal,
+			TokenInPriceUSD:  swap.FromTokenPrice,
+			TokenOutPriceUSD: swap.ToTokenPrice,
+			VolumeUSD:        swap.VolumeUSD,
+			Timestamp:        swap.Timestamp,
+		})
+	}
+
+	// Build pagination info
+	totalPages := int((totalCount + int64(req.Limit) - 1) / int64(req.Limit))
+	pagination := dtos.PaginationInfo{
+		Page:       req.Page,
+		Limit:      req.Limit,
+		TotalPages: totalPages,
+		HasNext:    req.Page < totalPages,
+		HasPrev:    req.Page > 1,
+	}
+
+	return &dtos.SwapTransactionsResponse{
+		Transactions: transactions,
+		Pagination:   pagination,
+		StartTime:    startTimestamp,
+		EndTime:      endTimestamp,
+	}, nil
+}

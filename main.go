@@ -57,10 +57,21 @@ func main() {
 	databaseLeaderboardService := service.NewDatabaseLeaderboardService()
 	statsService := service.NewStatsService()
 
+	// Create WebSocket service
+	wsService := service.NewWebSocketService()
+
+	// Create trading bot service
+	encryptionKey := cfg.Blockchain.EncryptionKey
+	tradingBotService := service.NewTradingBotService(encryptionKey, wsService, cfg)
+
+	// Create bot swap service
+	botSwapService := service.NewBotSwapService(tradingBotService, wsService, cfg, database.DB)
+
 	// Create handlers
 	syncHandler := handler.NewSyncHandler(newAggregatorSyncService)
 	leaderboardHandler := handler.NewLeaderboardHandler(databaseLeaderboardService)
 	statsHandler := handler.NewStatsHandler(statsService)
+	tradingBotHandler := handler.NewTradingBotHandler(tradingBotService, wsService, botSwapService)
 
 	// Create router
 	r := mux.NewRouter()
@@ -72,6 +83,7 @@ func main() {
 	syncHandler.RegisterRoutes(apiV1)
 	leaderboardHandler.RegisterRoutes(apiV1)
 	statsHandler.RegisterRoutes(apiV1)
+	tradingBotHandler.RegisterRoutes(apiV1)
 
 	// Also register routes to root for backward compatibility
 	syncHandler.RegisterRoutes(r)
@@ -122,6 +134,9 @@ func main() {
 		log.Printf("   GET  /leaderboard - Trading leaderboard")
 		log.Printf("   GET  /leaderboard/trader/{address} - Trader details")
 		log.Printf("   GET  /stats - Platform statistics")
+		log.Printf("   🤖 Trading Bot API:")
+		log.Printf("   GET  /ws - WebSocket for real-time updates")
+		log.Printf("   POST /execute-random-session - Automated bot trading session")
 
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Failed to start server: %v", err)

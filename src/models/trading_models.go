@@ -122,6 +122,107 @@ func (PriceHistory) TableName() string {
 	return "prices"
 }
 
+func (TradingWallet) TableName() string {
+	return "trading_wallets"
+}
+
+func (FundTransfer) TableName() string {
+	return "fund_transfers"
+}
+
+func (TradingConfig) TableName() string {
+	return "trading_configs"
+}
+
+// ====================
+// Trading Bot Models
+// ====================
+
+// TradingWallet represents a bot wallet for automated trading
+type TradingWallet struct {
+	ID                  string `gorm:"primaryKey;type:uuid;default:gen_random_uuid()" json:"id"`
+	Address             string `gorm:"type:varchar(42);unique;not null;index" json:"address"`
+	EncryptedPrivateKey string `gorm:"type:text;not null" json:"-"`   // Never expose in JSON
+	IsActive            bool   `gorm:"default:true" json:"is_active"` // Can be disabled
+	CreatedAt           int64  `gorm:"autoCreateTime:milli" json:"created_at"`
+	UpdatedAt           int64  `gorm:"autoUpdateTime:milli" json:"updated_at"`
+}
+
+// FundTransfer tracks transfers between wallets for rebalancing
+type FundTransfer struct {
+	ID           string  `gorm:"primaryKey;type:uuid;default:gen_random_uuid()" json:"id"`
+	FromWalletID string  `gorm:"type:uuid;not null;index" json:"from_wallet_id"`
+	ToWalletID   string  `gorm:"type:uuid;not null;index" json:"to_wallet_id"`
+	FromAddress  string  `gorm:"type:varchar(42);not null;index" json:"from_address"` // Denormalized
+	ToAddress    string  `gorm:"type:varchar(42);not null;index" json:"to_address"`   // Denormalized
+	Amount       float64 `gorm:"type:decimal(20,8);not null" json:"amount"`           // Amount transferred
+	TxHash       string  `gorm:"type:varchar(66);unique;index" json:"tx_hash"`        // Blockchain transaction hash
+	Status       string  `gorm:"type:varchar(10);not null;index" json:"status"`       // "PENDING", "SUCCESS", "FAILED"
+	CreatedAt    int64   `gorm:"autoCreateTime:milli" json:"created_at"`
+
+	// Relationships
+	FromWallet TradingWallet `gorm:"foreignKey:FromWalletID" json:"from_wallet,omitempty"`
+	ToWallet   TradingWallet `gorm:"foreignKey:ToWalletID" json:"to_wallet,omitempty"`
+}
+
+// TradingConfig stores bot configuration
+type TradingConfig struct {
+	ID uint `gorm:"primaryKey;autoIncrement" json:"id"`
+
+	// Bot control
+	BotEnabled bool `gorm:"default:true" json:"bot_enabled"` // Master switch
+
+	// Timing controls
+	TradingIntervalMinSeconds int `gorm:"default:30" json:"trading_interval_min_seconds"`  // Min seconds between bot swaps
+	TradingIntervalMaxSeconds int `gorm:"default:300" json:"trading_interval_max_seconds"` // Max seconds between bot swaps
+	SwapExecutionDelayMs      int `gorm:"default:500" json:"swap_execution_delay_ms"`      // Delay before each swap execution
+	SwapConfirmationWaitMs    int `gorm:"default:2000" json:"swap_confirmation_wait_ms"`   // Wait after swap submission
+
+	// Balance thresholds
+	MinBalanceThreshold  float64 `gorm:"type:decimal(20,8);default:0.01" json:"min_balance_threshold"`   // Bot rebalance threshold
+	RootWalletMinBalance float64 `gorm:"type:decimal(20,8);default:0.01" json:"root_wallet_min_balance"` // Root wallet minimum for funding
+
+	// Funding settings
+	FundingMultiplier float64 `gorm:"type:decimal(4,2);default:1.5" json:"funding_multiplier"` // Fund amount = threshold * multiplier
+	GasReserve        float64 `gorm:"type:decimal(20,8);default:0.002" json:"gas_reserve"`     // Gas reserve for funding transactions
+	EnableAutoFunding bool    `gorm:"default:true" json:"enable_auto_funding"`                 // Enable automatic funding
+
+	// API settings
+	ApiRetryAttempts     int `gorm:"default:3" json:"api_retry_attempts"`      // Max API retry attempts for 500 errors
+	ApiRetryDelaySeconds int `gorm:"default:1" json:"api_retry_delay_seconds"` // Base delay for exponential backoff
+
+	// Session defaults
+	DefaultMinBalanceThreshold float64 `gorm:"type:decimal(20,8);default:0.01" json:"default_min_balance_threshold"` // Default threshold for sessions
+	MaxBotsPerSession          int     `gorm:"default:5" json:"max_bots_per_session"`                                // Maximum bots per trading session
+
+	// Gas Reserve Settings
+	GasReserveWellFunded float64 `gorm:"type:decimal(20,8);default:0.003" json:"gas_reserve_well_funded"` // Gas reserve for well-funded bots (>= 0.1)
+	GasReserveMedium     float64 `gorm:"type:decimal(20,8);default:0.002" json:"gas_reserve_medium"`      // Gas reserve for medium bots (>= 0.05)
+	GasReserveLow        float64 `gorm:"type:decimal(20,8);default:0.0015" json:"gas_reserve_low"`        // Gas reserve for low balance bots (>= 0.01)
+	GasReserveEmergency  float64 `gorm:"type:decimal(20,8);default:0.001" json:"gas_reserve_emergency"`   // Emergency gas reserve for very low balance
+
+	// Balance Thresholds
+	WellFundedThreshold float64 `gorm:"type:decimal(20,8);default:0.1" json:"well_funded_threshold"`   // Threshold for well-funded classification
+	MediumThreshold     float64 `gorm:"type:decimal(20,8);default:0.05" json:"medium_threshold"`       // Threshold for medium-funded classification
+	LowThreshold        float64 `gorm:"type:decimal(20,8);default:0.01" json:"low_threshold"`          // Threshold for low-funded classification
+
+	// Swap Percentages
+	MaxSwapPercentHype         float64 `gorm:"type:decimal(4,2);default:0.8" json:"max_swap_percent_hype"`         // Max % of HYPE to swap (80%)
+	MaxSwapPercentTokens       float64 `gorm:"type:decimal(4,2);default:0.9" json:"max_swap_percent_tokens"`       // Max % of tokens to swap (90%)
+	LargestHoldingSwapPercent  float64 `gorm:"type:decimal(4,2);default:0.75" json:"largest_holding_swap_percent"`  // Average swap % for largest holding (75%)
+
+	// Session Timing
+	SessionTargetSeconds int `gorm:"default:10" json:"session_target_seconds"` // Target session duration in seconds
+
+	// Wait Times
+	WrapConfirmationMs int `gorm:"default:3000" json:"wrap_confirmation_ms"` // Wait time after wrap operations (ms)
+	SwapConfirmationMs int `gorm:"default:5000" json:"swap_confirmation_ms"` // Wait time after swap operations (ms)
+
+	// Timestamps
+	UpdatedAt int64 `gorm:"autoUpdateTime:milli" json:"updated_at"`
+	CreatedAt int64 `gorm:"autoCreateTime:milli" json:"created_at"`
+}
+
 // ====================
 // Index Definitions (GORM auto-creates these based on struct tags)
 // ====================
@@ -151,3 +252,18 @@ func (PriceHistory) TableName() string {
 //   - INDEX (blockchain)
 //   - INDEX (address)
 //   - INDEX (recorded_at)
+//
+// trading_wallets:
+//   - PRIMARY KEY (id) - UUID
+//   - UNIQUE INDEX (address) - Wallet address
+//   - INDEX (is_active) - For finding active wallets
+//
+// fund_transfers:
+//   - PRIMARY KEY (id) - UUID
+//   - INDEX (from_wallet_id, to_wallet_id) - Transfer relationships
+//   - INDEX (from_address, to_address) - Address-based queries
+//   - UNIQUE INDEX (tx_hash) - Blockchain transaction hash
+//   - INDEX (status) - Transfer status queries
+//
+// trading_configs:
+//   - PRIMARY KEY (id) - Only one config record should exist
