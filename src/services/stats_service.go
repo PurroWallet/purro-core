@@ -77,13 +77,15 @@ func (s *StatsService) GetPlatformStats(ctx context.Context, req *dtos.StatsRequ
 	response.TotalSwapVolume = volumeResult.TotalVolume
 	response.TotalTransactions = volumeResult.TotalTrades
 
-	// 3. Count unique tokens
+	// 3. Count unique tokens (both from_token and to_token)
 	var uniqueTokens int64
-	tokenQuery := s.db.Model(&models.SwapTransaction{}).Distinct("from_token")
-	if timeCondition != "" {
-		tokenQuery = tokenQuery.Where(timeCondition, timeParams...)
-	}
-	err = tokenQuery.Count(&uniqueTokens).Error
+	err = s.db.Raw(`
+		SELECT COUNT(DISTINCT token) FROM (
+			SELECT from_token as token FROM swap_transactions
+			UNION
+			SELECT to_token as token FROM swap_transactions
+		) unique_tokens_query
+	`).Scan(&uniqueTokens).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to count unique tokens: %w", err)
 	}

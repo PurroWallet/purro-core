@@ -1183,30 +1183,43 @@ func (s *NewAggregatorSyncService) parseTokenAmountWithDecimals(value string, de
 
 // updateUserTradingActivities aggregates swap data into hourly user activities
 func (s *NewAggregatorSyncService) updateUserTradingActivities() error {
-	// Find all unprocessed hours from swap_transactions
+	// TODO: PERFORMANCE OPTIMIZATION
+	// Current implementation processes ALL hours with data on each sync.
+	// This works correctly but may not be efficient for large datasets.
+	//
+	// Future optimization strategies to consider:
+	// 1. Incremental sync: Only process hours with new transactions since last sync
+	//    - Track last_processed_timestamp in sync_status table
+	//    - Query: WHERE created_at > last_processed_timestamp
+	// 2. TxHash-based detection: Track processed transaction hashes
+	//    - Add processed_tx_hashes field to UserTradingActivity model
+	//    - Only process missing transactions
+	// 3. Checkpoint-based processing: Track last_processed_tx_id
+	//    - Simple incremental approach using auto-increment ID
+	//
+	// Current trade-off: Correctness over efficiency (safe approach)
+
+	// Find all hours with swap transaction data
 	type HourData struct {
 		Hour int64 `gorm:"column:hour"`
 	}
-	var unprocessedHours []HourData
+	var hoursWithData []HourData
 	err := s.db.Raw(`
 		SELECT DISTINCT (timestamp - timestamp % 3600) as hour
-		FROM swap_transactions 
-		WHERE (timestamp - timestamp % 3600) NOT IN (
-			SELECT DISTINCT hour FROM user_trading_activities
-		)
+		FROM swap_transactions
 		ORDER BY hour
-	`).Scan(&unprocessedHours).Error
+	`).Scan(&hoursWithData).Error
 
 	if err != nil {
-		return fmt.Errorf("failed to find unprocessed hours: %w", err)
+		return fmt.Errorf("failed to find hours with data: %w", err)
 	}
 
-	if len(unprocessedHours) == 0 {
+	if len(hoursWithData) == 0 {
 		return nil
 	}
 
-	// Process each unprocessed hour
-	for _, hourData := range unprocessedHours {
+	// Process each hour with data (recalculate aggregated data)
+	for _, hourData := range hoursWithData {
 		err := s.processHourlyData(hourData.Hour)
 		if err != nil {
 			t := time.Unix(hourData.Hour, 0)
@@ -1229,21 +1242,33 @@ func (s *NewAggregatorSyncService) processHourlyData(hourTimestamp int64) error 
 
 	var userStats []UserHourlyStats
 	err := s.db.Raw(`
-		SELECT 
+		SELECT
 			user_address,
 			COUNT(*) as transaction_count,
 			COALESCE(SUM(volume_usd), 0) as total_volume_usd,
-			COUNT(DISTINCT from_token) + COUNT(DISTINCT to_token) as unique_tokens
-		FROM swap_transactions 
+			(
+				SELECT COUNT(DISTINCT token) FROM (
+					SELECT from_token as token FROM swap_transactions st2
+					WHERE st2.user_address = st.user_address
+					  AND st2.timestamp >= ? AND st2.timestamp < ?
+					UNION
+					SELECT to_token as token FROM swap_transactions st3
+					WHERE st3.user_address = st.user_address
+					  AND st3.timestamp >= ? AND st3.timestamp < ?
+				) unique_tokens_subquery
+			) as unique_tokens
+		FROM swap_transactions st
 		WHERE timestamp >= ? AND timestamp < ?
 		GROUP BY user_address
-	`, hourTimestamp, hourTimestamp+3600).Scan(&userStats).Error
+	`, hourTimestamp, hourTimestamp+3600, hourTimestamp, hourTimestamp+3600, hourTimestamp, hourTimestamp+3600).Scan(&userStats).Error
 
 	if err != nil {
 		t := time.Unix(hourTimestamp, 0)
 		return fmt.Errorf("failed to query user stats for hour %s: %w", t.Format("2006-01-02 15:04"), err)
 	}
 
+	// Collect all activities for bulk upsert
+	var activities []models.UserTradingActivity
 	for _, stat := range userStats {
 		// Calculate points
 		volumePoints := int(stat.TotalVolumeUSD * 0.1)   // 0.1 pts per $1
@@ -1263,20 +1288,81 @@ func (s *NewAggregatorSyncService) processHourlyData(hourTimestamp int64) error 
 			TokenPoints:       tokenPoints,
 		}
 
-		// Use GORM's FirstOrCreate to handle duplicates
-		s.db.Where("address = ? AND hour = ?", activity.Address, activity.Hour).
-			Assign(map[string]interface{}{
-				"total_volume_usd":   activity.TotalVolumeUSD,
-				"transaction_count":  activity.TransactionCount,
-				"unique_tokens":      activity.UniqueTokens,
-				"points":             activity.Points,
-				"volume_points":      activity.VolumePoints,
-				"transaction_points": activity.TransactionPoints,
-				"token_points":       activity.TokenPoints,
-			}).FirstOrCreate(&activity)
+		activities = append(activities, activity)
+	}
+
+	// Bulk upsert using raw SQL with ON CONFLICT for better performance
+	if len(activities) > 0 {
+		err := s.bulkUpsertActivities(activities)
+		if err != nil {
+			t := time.Unix(hourTimestamp, 0)
+			return fmt.Errorf("failed to bulk upsert activities for hour %s: %w", t.Format("2006-01-02 15:04"), err)
+		}
 	}
 
 	return nil
+}
+
+// bulkUpsertActivities performs bulk upsert of user trading activities using ON CONFLICT
+// This optimizes from N individual FirstOrCreate calls to 1 bulk operation per hour.
+// PERFORMANCE: Uses PostgreSQL's ON CONFLICT for atomic upserts with conditional updates
+func (s *NewAggregatorSyncService) bulkUpsertActivities(activities []models.UserTradingActivity) error {
+	if len(activities) == 0 {
+		return nil
+	}
+
+	// Build the bulk insert query with ON CONFLICT
+	query := `
+		INSERT INTO user_trading_activities
+		(address, hour, total_volume_usd, transaction_count, unique_tokens, points,
+		 volume_points, transaction_points, token_points, last_updated, created_at)
+		VALUES %s
+		ON CONFLICT (address, hour)
+		DO UPDATE SET
+			total_volume_usd = EXCLUDED.total_volume_usd,
+			transaction_count = EXCLUDED.transaction_count,
+			unique_tokens = EXCLUDED.unique_tokens,
+			points = EXCLUDED.points,
+			volume_points = EXCLUDED.volume_points,
+			transaction_points = EXCLUDED.transaction_points,
+			token_points = EXCLUDED.token_points,
+			last_updated = EXCLUDED.last_updated
+		WHERE
+			user_trading_activities.total_volume_usd != EXCLUDED.total_volume_usd OR
+			user_trading_activities.transaction_count != EXCLUDED.transaction_count OR
+			user_trading_activities.unique_tokens != EXCLUDED.unique_tokens OR
+			user_trading_activities.points != EXCLUDED.points`
+
+	// Build values placeholders and collect arguments
+	var valuePlaceholders []string
+	var args []interface{}
+	currentTime := time.Now().UnixMilli()
+
+	for i, activity := range activities {
+		placeholder := fmt.Sprintf("($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d)",
+			i*11+1, i*11+2, i*11+3, i*11+4, i*11+5, i*11+6, i*11+7, i*11+8, i*11+9, i*11+10, i*11+11)
+		valuePlaceholders = append(valuePlaceholders, placeholder)
+
+		args = append(args,
+			activity.Address,
+			activity.Hour,
+			activity.TotalVolumeUSD,
+			activity.TransactionCount,
+			activity.UniqueTokens,
+			activity.Points,
+			activity.VolumePoints,
+			activity.TransactionPoints,
+			activity.TokenPoints,
+			currentTime, // last_updated
+			currentTime, // created_at
+		)
+	}
+
+	// Execute the bulk upsert
+	finalQuery := fmt.Sprintf(query, strings.Join(valuePlaceholders, ", "))
+	result := s.db.Exec(finalQuery, args...)
+
+	return result.Error
 }
 
 // createDatabaseSwap creates database swap record with decimal amounts and token prices
