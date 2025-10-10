@@ -85,6 +85,7 @@ jobs:
         uses: tailscale/github-action@v2
         with:
           authkey: tskey-client-kasAVysqkh11CNTRL-ydaL7iymbQHqXTU8eM68QHbnztkzpp8L
+          tags: tag:ci
 
       - name: Setup SSH
         run: |
