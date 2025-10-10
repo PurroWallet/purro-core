@@ -69,7 +69,15 @@ func (s *DatabaseLeaderboardService) GetLeaderboard(ctx context.Context, req *dt
 			address,
 			SUM(total_volume_usd) as total_volume_usd,
 			SUM(transaction_count) as total_transactions,
-			MAX(unique_tokens) as total_unique_tokens
+			(
+				SELECT COUNT(DISTINCT token) FROM (
+					SELECT from_token as token FROM swap_transactions st2
+					WHERE st2.user_address = user_trading_activities.address
+					UNION
+					SELECT to_token as token FROM swap_transactions st3
+					WHERE st3.user_address = user_trading_activities.address
+				) unique_tokens_subquery
+			) as total_unique_tokens
 		`)
 
 	// Chỉ áp dụng điều kiện thời gian nếu được cung cấp
@@ -238,7 +246,15 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 		Select(`
 			COALESCE(SUM(total_volume_usd), 0) as total_volume_usd,
 			COALESCE(SUM(transaction_count), 0) as total_transactions,
-			COALESCE(MAX(unique_tokens), 0) as total_unique_tokens,
+			COALESCE((
+				SELECT COUNT(DISTINCT token) FROM (
+					SELECT from_token as token FROM swap_transactions st2
+					WHERE st2.user_address = user_trading_activities.address
+					UNION
+					SELECT to_token as token FROM swap_transactions st3
+					WHERE st3.user_address = user_trading_activities.address
+				) unique_tokens_subquery
+			), 0) as total_unique_tokens,
 			COALESCE(SUM(volume_points), 0) as volume_points,
 			COALESCE(SUM(transaction_points), 0) as transaction_points,
 			COALESCE(SUM(token_points), 0) as token_points,
@@ -305,7 +321,15 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 				HAVING (
 					SUM(total_volume_usd) * ? + 
 					SUM(transaction_count) * ? + 
-					MAX(unique_tokens) * ?
+					(
+						SELECT COUNT(DISTINCT token) FROM (
+							SELECT from_token as token FROM swap_transactions st2
+							WHERE st2.user_address = user_trading_activities.address
+							UNION
+							SELECT to_token as token FROM swap_transactions st3
+							WHERE st3.user_address = user_trading_activities.address
+						) unique_tokens_subquery
+					) * ?
 				) > ?
 			)
 		`, req.StartTime, req.EndTime, req.StartTime, req.EndTime,
@@ -321,7 +345,15 @@ func (s *DatabaseLeaderboardService) GetTraderDetail(ctx context.Context, addres
 				HAVING (
 					SUM(total_volume_usd) * ? + 
 					SUM(transaction_count) * ? + 
-					MAX(unique_tokens) * ?
+					(
+						SELECT COUNT(DISTINCT token) FROM (
+							SELECT from_token as token FROM swap_transactions st2
+							WHERE st2.user_address = user_trading_activities.address
+							UNION
+							SELECT to_token as token FROM swap_transactions st3
+							WHERE st3.user_address = user_trading_activities.address
+						) unique_tokens_subquery
+					) * ?
 				) > ?
 			)
 		`,
