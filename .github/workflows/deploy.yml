@@ -61,6 +61,7 @@ jobs:
         with:
           context: .
           push: true
+          platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache
@@ -126,7 +127,7 @@ jobs:
              CONFIG_PATH='${{ secrets.CONFIG_PATH }}' \
              RUNTIME_PATH='${{ secrets.RUNTIME_PATH }}' \
              bash -s" << 'ENDSSH'
-            sudo mv ~/docker-compose.yml ${RUNTIME_PATH}/
+            mv ~/docker-compose.yml ${RUNTIME_PATH}/
             cd ${RUNTIME_PATH}
             echo "${GH_TOKEN}" | docker login ${REGISTRY} -u ${GITHUB_USER} --password-stdin
             export DOCKER_IMAGE="${REGISTRY}/${IMAGE}:${BRANCH}-latest"

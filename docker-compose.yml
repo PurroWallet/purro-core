@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   purro-core:
     # For production: image is pulled from GHCR (set via DOCKER_IMAGE env var)
