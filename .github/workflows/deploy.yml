@@ -61,9 +61,12 @@ jobs:
         with:
           context: .
           push: true
+          platforms: linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache
+          cache-from: |
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.branch }}-latest
           cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache,mode=max
           build-args: |
             BUILD_DATE=${{ github.event.head_commit.timestamp }}
@@ -80,23 +83,45 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.branch }}
-      
+
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v2
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
       - name: Setup SSH
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+          chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+
+          if [ ! -s ~/.ssh/id_rsa ]; then
+            echo "ERROR: SSH key file is empty!"
+            exit 1
+          fi
+
           chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts
+
+          if ! ssh-keygen -y -f ~/.ssh/id_rsa > /dev/null 2>&1; then
+            echo "ERROR: Invalid SSH key format!"
+            exit 1
+          fi
+
+          ssh-keyscan -H -T 10 ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts 2>&1 || true
 
       - name: Copy docker-compose.yml to server
         run: |
-          scp -i ~/.ssh/id_rsa docker-compose.yml ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}:${{ secrets.RUNTIME_PATH }}/
+          scp -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            docker-compose.yml ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}:~/
       
       - name: Deploy on server
         run: |
           # Pass environment variables to SSH session
-          ssh -i ~/.ssh/id_rsa ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} \
-            "GH_TOKEN='${{ secrets.GHCR_PAT }}' \
+          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} \
+            "GH_TOKEN='${{ secrets.GH_TOKEN }}' \
              REGISTRY='${{ env.REGISTRY }}' \
              IMAGE='${{ env.IMAGE_NAME }}' \
              BRANCH='${{ inputs.branch }}' \
@@ -104,26 +129,14 @@ jobs:
              CONFIG_PATH='${{ secrets.CONFIG_PATH }}' \
              RUNTIME_PATH='${{ secrets.RUNTIME_PATH }}' \
              bash -s" << 'ENDSSH'
-            # Navigate to runtime directory
+            mv ~/docker-compose.yml ${RUNTIME_PATH}/
             cd ${RUNTIME_PATH}
-
-            # Login to GitHub Container Registry with PAT
             echo "${GH_TOKEN}" | docker login ${REGISTRY} -u ${GITHUB_USER} --password-stdin
-
-            # Set image name and env file path for docker-compose
             export DOCKER_IMAGE="${REGISTRY}/${IMAGE}:${BRANCH}-latest"
             export ENV_FILE="${CONFIG_PATH}/.env"
-
-            # Pull latest image
             docker pull ${DOCKER_IMAGE}
-
-            # Stop and remove old container
-            docker-compose down
-
-            # Start new container with pulled image and custom env file
-            docker-compose up -d
-
-            # Clean up old images
+            docker compose down
+            docker compose up -d
             docker image prune -af --filter "until=72h"
           ENDSSH
 
