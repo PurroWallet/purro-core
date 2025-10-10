@@ -22,6 +22,7 @@ services:
       start_period: 40s
     networks:
       - purro-network
+      - pi-net
     logging:
       driver: "json-file"
       options:
@@ -31,3 +32,5 @@ services:
 networks:
   purro-network:
     driver: bridge
+  pi-net:
+    external: true
