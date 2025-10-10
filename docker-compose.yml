@@ -2,15 +2,34 @@ version: '3.8'
 
 services:
   purro-core:
-    build: .
+    # For production: image is pulled from GHCR (set via DOCKER_IMAGE env var)
+    # For local dev: build section allows local development
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${DOCKER_IMAGE:-purro-core:latest}
+    container_name: purro-core-app
     ports:
-      - "8080:8080"
+      - "${APP_PORT:-8080}:8080"
     env_file:
-      - .env
+      # Production: ENV_FILE points to /etc/pi/webapps/purro/purro-core/.env
+      # Local dev: defaults to .env in current directory
+      - ${ENV_FILE:-.env}
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/sync/status"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
+    networks:
+      - purro-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  purro-network:
+    driver: bridge

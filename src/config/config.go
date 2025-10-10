@@ -56,12 +56,13 @@ type BlockchainConfig struct {
 	EncryptionKey    string
 }
 
-// LoadConfig loads configuration from the .env file
+// LoadConfig loads configuration from .env file (if exists) or environment variables
+// In Docker/production, env vars are injected by docker-compose's env_file
+// In development, .env file is loaded if present
 func LoadConfig(filePath string) (*Config, error) {
-	err := godotenv.Load()
-	if err != nil {
-		return nil, err
-	}
+	// Try to load .env file, but don't fail if it doesn't exist
+	// This allows the app to work in Docker where env vars are injected by docker-compose
+	_ = godotenv.Load()
 
 	appConfig := AppConfig{
 		Name:    getEnv("APP_NAME", ""),
