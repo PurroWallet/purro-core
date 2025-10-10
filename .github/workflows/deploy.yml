@@ -84,9 +84,44 @@ jobs:
       - name: Setup SSH
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+          chmod 700 ~/.ssh
+
+          echo "=== Debug: SSH Key Info ==="
+          echo "Key length: $(echo '${{ secrets.SSH_PRIVATE_KEY }}' | wc -c) characters"
+          echo "Key lines: $(echo '${{ secrets.SSH_PRIVATE_KEY }}' | wc -l) lines"
+          echo "First 50 chars: $(echo '${{ secrets.SSH_PRIVATE_KEY }}' | head -c 50)"
+
+          # Use printf to preserve newlines properly
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+
+          # Verify file was written
+          if [ ! -s ~/.ssh/id_rsa ]; then
+            echo "ERROR: SSH key file is empty!"
+            exit 1
+          fi
+
+          echo "=== SSH key file created ==="
+          echo "File size: $(wc -c < ~/.ssh/id_rsa) bytes"
+          echo "File lines: $(wc -l < ~/.ssh/id_rsa) lines"
+
           chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts
+
+          # Validate SSH key format
+          echo "=== Validating SSH key format ==="
+          if ssh-keygen -y -f ~/.ssh/id_rsa > /dev/null 2>&1; then
+            echo "✅ SSH key format is VALID"
+          else
+            echo "❌ SSH key format is INVALID!"
+            echo "Key content (first 2 lines):"
+            head -2 ~/.ssh/id_rsa
+            exit 1
+          fi
+
+          # Add server to known_hosts
+          echo "=== Adding server to known_hosts ==="
+          ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts 2>&1
+
+          echo "✅ SSH setup completed successfully"
 
       - name: Copy docker-compose.yml to server
         run: |
