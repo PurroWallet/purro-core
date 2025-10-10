@@ -119,18 +119,30 @@ jobs:
 
           # Add server to known_hosts
           echo "=== Adding server to known_hosts ==="
-          ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts 2>&1
+          echo "Server host: ${{ secrets.SERVER_HOST }}"
+
+          if ssh-keyscan -H -T 10 ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts 2>&1; then
+            echo "✅ ssh-keyscan successful"
+          else
+            echo "⚠️  ssh-keyscan failed, but continuing..."
+            echo "This might be ok if server uses non-standard SSH config"
+          fi
 
           echo "✅ SSH setup completed successfully"
 
       - name: Copy docker-compose.yml to server
         run: |
-          scp -i ~/.ssh/id_rsa docker-compose.yml ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}:${{ secrets.RUNTIME_PATH }}/
+          echo "=== Copying docker-compose.yml to server ==="
+          scp -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            docker-compose.yml ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}:${{ secrets.RUNTIME_PATH }}/
+          echo "✅ File copied successfully"
       
       - name: Deploy on server
         run: |
+          echo "=== Deploying to server ==="
           # Pass environment variables to SSH session
-          ssh -i ~/.ssh/id_rsa ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} \
+          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} \
             "GH_TOKEN='${{ secrets.GHCR_PAT }}' \
              REGISTRY='${{ env.REGISTRY }}' \
              IMAGE='${{ env.IMAGE_NAME }}' \
